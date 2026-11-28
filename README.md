@@ -2,7 +2,7 @@
 
 Draft CNC machining quotes from an engineering drawing in under a minute. An AI reads the drawing, the shop owner checks the specs, and a transparent, deterministic pricing engine does the math using the shop's own rates.
 
-> Work in progress. See `SPEC.md` for the full plan. M1 (pricing engine) is done.
+> Work in progress. See `SPEC.md` for the full plan. Done so far: M1 (pricing engine) and M2 (sample drawings and mock extraction).
 
 ## Setup
 
@@ -13,6 +13,20 @@ pip install -r requirements.txt
 cp .env.example .env   # add ANTHROPIC_API_KEY later (M4); not needed yet
 pytest
 ```
+
+## Sample drawings and mock mode
+
+`fixtures/make_sample_drawings.py` draws three fake drawings with reportlab, each with a title block, dimensions, tolerances and a material callout:
+
+| File | Part | Material | Units |
+|---|---|---|---|
+| `sample_bracket.pdf` | Mounting bracket with a pocket, bore and tapped holes | AL 6061-T6 | in |
+| `sample_spacer.pdf` | Round spacer | SS 304 | mm |
+| `sample_plate.pdf` | Plate with an 8× tapped-hole pattern and dowel holes | CRS 1018 | in |
+
+Each one has a matching `sample_spec_<name>.json` with the extraction we expect. To regenerate them, run `python fixtures/make_sample_drawings.py`. The output is reproducible, and a test checks it matches the committed files.
+
+**Mock mode:** if `QUOTESHOP_MOCK=1` is set, or there's no `ANTHROPIC_API_KEY`, `extract()` returns `sample_spec_bracket.json` without calling the API.
 
 ## How pricing works
 

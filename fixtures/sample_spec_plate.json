@@ -1,0 +1,40 @@
+{
+  "part_name": "TAPPED MOUNTING PLATE",
+  "part_number": "PL-3310",
+  "revision": "C",
+  "units": "in",
+  "material": "CRS 1018",
+  "material_key": "steel_1018",
+  "stock_x": 6.0,
+  "stock_y": 4.0,
+  "stock_z": 0.5,
+  "quantity": 10,
+  "tolerances": [
+    {
+      "feature": "dowel holes Ø.2500",
+      "plus": 0.0005,
+      "minus": 0.0005
+    },
+    {
+      "feature": "dowel spacing 3.000",
+      "plus": 0.001,
+      "minus": 0.001
+    }
+  ],
+  "tightest_tolerance": 0.0005,
+  "features": {
+    "holes": 2,
+    "threaded_holes": 8,
+    "pockets": 0,
+    "slots": 0,
+    "chamfers_fillets": 4,
+    "other": []
+  },
+  "surface_finish": "63 Ra",
+  "finish_treatment": "Black oxide",
+  "notes": [
+    "Corner chamfers 4X .06 x 45°",
+    "Break all sharp edges"
+  ],
+  "uncertain_fields": []
+}

@@ -1,0 +1,42 @@
+{
+  "part_name": "MOUNTING BRACKET",
+  "part_number": "BR-1001",
+  "revision": "B",
+  "units": "in",
+  "material": "AL 6061-T6",
+  "material_key": "al_6061",
+  "stock_x": 4.0,
+  "stock_y": 2.0,
+  "stock_z": 0.75,
+  "quantity": 25,
+  "tolerances": [
+    {
+      "feature": "bore Ø.500",
+      "plus": 0.001,
+      "minus": 0.001
+    },
+    {
+      "feature": "pocket depth .250",
+      "plus": 0.002,
+      "minus": 0.002
+    }
+  ],
+  "tightest_tolerance": 0.001,
+  "features": {
+    "holes": 5,
+    "threaded_holes": 2,
+    "pockets": 1,
+    "slots": 0,
+    "chamfers_fillets": 4,
+    "other": []
+  },
+  "surface_finish": "125 Ra",
+  "finish_treatment": "Anodize clear, Type II",
+  "notes": [
+    "Break all sharp edges .010 max",
+    "Pocket corner radius R.125"
+  ],
+  "uncertain_fields": [
+    "features"
+  ]
+}

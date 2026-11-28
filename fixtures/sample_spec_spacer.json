@@ -1,0 +1,40 @@
+{
+  "part_name": "ROUND SPACER",
+  "part_number": "SP-2040",
+  "revision": "A",
+  "units": "mm",
+  "material": "SS 304",
+  "material_key": "ss_304",
+  "stock_x": 25.0,
+  "stock_y": 25.0,
+  "stock_z": 12.0,
+  "quantity": 100,
+  "tolerances": [
+    {
+      "feature": "bore Ø10.00",
+      "plus": 0.02,
+      "minus": 0.02
+    },
+    {
+      "feature": "length 12.00",
+      "plus": 0.05,
+      "minus": 0.05
+    }
+  ],
+  "tightest_tolerance": 0.02,
+  "features": {
+    "holes": 1,
+    "threaded_holes": 0,
+    "pockets": 0,
+    "slots": 0,
+    "chamfers_fillets": 2,
+    "other": []
+  },
+  "surface_finish": "1.6 Ra",
+  "finish_treatment": "Passivate",
+  "notes": [
+    "Chamfer 0.5 x 45° both ends",
+    "Remove all burrs"
+  ],
+  "uncertain_fields": []
+}
