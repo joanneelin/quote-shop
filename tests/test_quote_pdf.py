@@ -121,3 +121,9 @@ def test_email_without_customer_name(settings, tmp_path):
 def test_features_summary():
     assert features_summary(Features(holes=1, threaded_holes=8, other=["knurl"])) == "1 hole, 8 threaded holes, knurl"
     assert features_summary(Features()) == "—"
+
+
+def test_long_date_has_no_leading_zero():
+    from quoteshop.quote_pdf import long_date
+
+    assert long_date(date(2026, 12, 5)) == "December 5, 2026"

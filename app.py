@@ -13,7 +13,7 @@ from quoteshop.pricing import FEATURE_TYPES, price_part, price_rows
 from quoteshop.quote_pdf import build_quote_pdf, quote_email
 from quoteshop.quote_store import create_quote
 from quoteshop.schema import CostBreakdown, Features, Material, PartSpec, ShopSettings, Tolerance
-from quoteshop.settings_store import load_settings, save_settings
+from quoteshop.settings_store import default_settings, load_settings, save_settings
 
 st.set_page_config(page_title="QuoteShop", page_icon="🛠️", layout="wide")
 
@@ -63,12 +63,20 @@ def money(x: float) -> str:
 def sidebar_settings() -> ShopSettings:
     """Shop settings. Prices use the values on screen; Save writes settings.json."""
     ss = st.session_state
+    sb = st.sidebar
     if "saved_settings" not in ss:
-        ss.saved_settings = load_settings()
+        try:
+            ss.saved_settings = load_settings()
+        except (ValidationError, ValueError) as e:
+            ss.saved_settings = default_settings()
+            ss.settings_error = f"`settings.json` couldn't be read, so the defaults are in use. Saving will overwrite it. ({e.__class__.__name__})"
     saved: ShopSettings = ss.saved_settings
 
-    sb = st.sidebar
     sb.header("Shop settings")
+    if ss.get("settings_error"):
+        sb.error(ss.settings_error)
+    if ss.pop("settings_saved", False):
+        sb.success("Saved to settings.json")
     sb.caption("⚙️ These start as placeholder numbers. Change them to your shop's real rates and save.")
 
     shop_name = sb.text_input("Shop name", saved.shop_name)
@@ -87,7 +95,7 @@ def sidebar_settings() -> ShopSettings:
     )
     edited = sb.data_editor(
         mat_df,
-        key="materials_editor",
+        key=f"materials_editor_{ss.get('settings_version', 0)}",  # new key after save drops stale edits
         num_rows="dynamic",
         hide_index=True,
         column_config={
@@ -132,7 +140,10 @@ def sidebar_settings() -> ShopSettings:
     if sb.button("Save settings", type="primary", key="save_settings"):
         save_settings(current)
         ss.saved_settings = current
-        sb.success("Saved to settings.json")
+        ss.settings_version = ss.get("settings_version", 0) + 1
+        ss.settings_saved = True
+        ss.pop("settings_error", None)
+        st.rerun()
     return current
 
 
@@ -173,8 +184,27 @@ def label(field: str, uncertain: list[str], text: str | None = None) -> str:
     return f"⚠️ {text}" if is_uncertain(field, uncertain) else text
 
 
+def _positive(x: float | None) -> float | None:
+    return x if x is not None and x > 0 else None
+
+
+def seed_values(spec: PartSpec) -> PartSpec:
+    """Clamp out-of-range extracted values (e.g. quantity 0, negative counts)
+    that number inputs with a minimum would reject."""
+    counts = {t: max(0, getattr(spec.features, t)) for t in FEATURE_TYPES}
+    return spec.model_copy(update={
+        "quantity": spec.quantity if spec.quantity and spec.quantity >= 1 else None,
+        "stock_x": _positive(spec.stock_x),
+        "stock_y": _positive(spec.stock_y),
+        "stock_z": _positive(spec.stock_z),
+        "tightest_tolerance": abs(spec.tightest_tolerance) if spec.tightest_tolerance else None,
+        "features": spec.features.model_copy(update=counts),
+    })
+
+
 def review_step(extracted: PartSpec, version: int, settings: ShopSettings, missing_box) -> PartSpec | None:
     """Editable form seeded from the extraction. Returns the spec as edited."""
+    extracted = seed_values(extracted)
     unc = extracted.uncertain_fields
     k = lambda name: f"f_{name}_{version}"  # noqa: E731  new keys per extraction reset the form
     hint = "The AI wasn't sure about this. Check it against the drawing."
@@ -211,8 +241,11 @@ def review_step(extracted: PartSpec, version: int, settings: ShopSettings, missi
             help=h("material_key"),
         )
         material = st.text_input(label("material", unc), extracted.material or "", key=k("material"), help=h("material"))
-        if extracted.material and extracted.material_key not in settings.materials:
-            st.caption(f"The drawing says **{extracted.material}**, which isn't in your materials list. Pick the closest match.")
+        if extracted.material:
+            if extracted.material_key in settings.materials:
+                st.caption(f"Drawing says: **{extracted.material}**")
+            else:
+                st.caption(f"Drawing says: **{extracted.material}**, which isn't in your materials list. Pick the closest match.")
         dims = {}
         for field, val in (("stock_x", extracted.stock_x), ("stock_y", extracted.stock_y), ("stock_z", extracted.stock_z)):
             dims[field] = st.number_input(
@@ -397,12 +430,14 @@ def render_breakdown(b: CostBreakdown) -> None:
             "Setup / part": money(line.setup_per_part),
             "Unit cost": money(line.unit_cost),
             f"+{b.markup_pct:g}% markup": money(line.calc_unit_price),
-            "Minimum order": "raised to " + money(line.unit_price) if line.minimum_applied else "",
-            "Total": money(line.total),
+            "Minimum order": f"applied ({money(b.minimum_order)})" if row.minimum_applied else "",
+            "Quoted unit": money(row.unit_price),
+            "Quoted total": money(row.total),
         }
-        for line in b.lines
+        for line, row in zip(b.lines, price_rows(b))
     ]
     st.dataframe(pd.DataFrame(qrows), hide_index=True, width="stretch")
+    st.caption("Quoted prices are rounded to the cent so quantity × unit price equals the total exactly.")
     st.caption("Every number comes from your shop settings or the reviewed specs. The AI never sets a price.")
 
 
@@ -436,6 +471,8 @@ def main() -> None:
                 ss.extracted = extract(data, mime, material_keys=list(settings.materials))
                 ss.extracted_for = file_hash
                 ss.form_version = ss.get("form_version", 0) + 1
+                ss.pop("quote", None)
+                ss.pop("quote_pdf", None)
             except ExtractionError as e:
                 st.error(str(e))
 

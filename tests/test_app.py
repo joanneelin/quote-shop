@@ -157,3 +157,59 @@ def test_second_quote_gets_next_number(at, tmp_path):
     at.button(key="create_quote").click().run()
     names = sorted(p.stem[-3:] for p in (tmp_path / "quotes").glob("Q-*.json"))
     assert names == ["001", "002"]
+
+
+# ------------------------------------------------------- review regressions
+
+
+def test_out_of_range_extraction_does_not_crash(monkeypatch, at):
+    """Quantity 0 or negative counts from the AI must not crash the form."""
+    import quoteshop.extract as ex
+    from quoteshop.schema import PartSpec
+
+    bad = json.loads((config.FIXTURES_DIR / "sample_spec_bracket.json").read_text())
+    bad.update(quantity=0, stock_z=-1.0, tightest_tolerance=-0.001)
+    bad["features"]["holes"] = -2
+    monkeypatch.setattr(ex, "load_mock_spec", lambda path=None: PartSpec.model_validate(bad))
+
+    upload_and_extract(at)
+    assert at.number_input(key="f_quantity_1").value is None
+    assert at.number_input(key="f_stock_z_1").value is None
+    assert at.number_input(key="f_tightest_tolerance_1").value == 0.001
+    assert at.number_input(key="f_feat_holes_1").value == 0
+    assert any("Height (Z)" in e.value for e in at.error)
+
+
+def test_new_extraction_clears_previous_quote(at):
+    upload_and_extract(at)
+    at.button(key="create_quote").click().run()
+    assert at.success
+    at.button(key="extract").click().run()
+    assert not [s for s in at.success if "saved to" in s.value]
+    assert not at.get("download_button")
+
+
+def test_material_dropdown_shows_drawing_text(at):
+    upload_and_extract(at)
+    assert any("Drawing says: **AL 6061-T6**" in c.value for c in at.caption)
+
+
+def test_save_settings_confirms_and_resets_editor(at, tmp_path):
+    at.sidebar.number_input[0].set_value(120.0).run()
+    at.button(key="save_settings").click().run()
+    assert not at.exception
+    assert any("Saved" in s.value for s in at.sidebar.success)
+    assert not any("Unsaved" in c.value for c in at.sidebar.caption)
+    assert json.loads((tmp_path / "settings.json").read_text())["hourly_rate"] == 120.0
+
+
+def test_corrupt_settings_file_falls_back_to_defaults(monkeypatch, tmp_path):
+    monkeypatch.setenv("QUOTESHOP_MOCK", "1")
+    path = tmp_path / "settings.json"
+    path.write_text('{"shop_name": "Half-written')
+    monkeypatch.setattr(config, "SETTINGS_PATH", path)
+    app = AppTest.from_file(APP, default_timeout=30)
+    app.run()
+    assert not app.exception
+    assert any("couldn't be read" in e.value for e in app.sidebar.error)
+    assert app.sidebar.number_input[0].value == 95.0  # default hourly rate

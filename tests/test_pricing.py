@@ -290,3 +290,18 @@ def test_price_rows_exact_minimum_not_bumped(settings, make_spec):
     rows = {r.quantity: r for r in price_rows(price_part(tiny, settings).breakdown)}
     assert str(rows[10].unit_price) == "15.00"  # 150 / 10, no float-noise round-up
     assert str(rows[10].total) == "150.00"
+
+
+def test_price_rows_guard_unflagged_row_just_over_minimum(settings, make_spec):
+    """A total a hair over the minimum isn't flagged, but rounding the unit price
+    to the nearest cent would land under it. It must round up instead."""
+    from quoteshop.pricing import price_rows
+    from quoteshop.schema import QuoteLine
+
+    b = price_part(make_spec(), settings).breakdown
+    line = QuoteLine(quantity=3, setup_per_part=0, unit_cost=0, calc_unit_price=100.001 / 3,
+                     minimum_applied=False, unit_price=100.001 / 3, total=100.001)
+    b = b.model_copy(update={"minimum_order": 100.0, "lines": [line]})
+    (row,) = price_rows(b)
+    assert str(row.unit_price) == "33.34"  # nearest-cent 33.33 x 3 = 99.99 would undercut
+    assert row.total >= 100

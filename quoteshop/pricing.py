@@ -194,10 +194,13 @@ def price_rows(breakdown: CostBreakdown) -> list[PriceRow]:
     When the minimum order applies, the unit price is rounded up, so the total
     never drops below the minimum.
     """
+    minimum = Decimal(str(breakdown.minimum_order))
     rows = []
     for line in breakdown.lines:
-        mode = ROUND_CEILING if line.minimum_applied else ROUND_HALF_UP
         # round(…, 6) drops float noise (15.000000000000002) before rounding to cents
-        unit = Decimal(str(round(line.unit_price, 6))).quantize(CENT, rounding=mode)
+        exact = Decimal(str(round(line.unit_price, 6)))
+        unit = exact.quantize(CENT, rounding=ROUND_HALF_UP)
+        if line.minimum_applied or unit * line.quantity < minimum:
+            unit = exact.quantize(CENT, rounding=ROUND_CEILING)
         rows.append(PriceRow(line.quantity, unit, unit * line.quantity, line.minimum_applied))
     return rows

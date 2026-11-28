@@ -1,4 +1,5 @@
 streamlit>=1.40
+pandas>=2.0
 anthropic>=0.40
 pydantic>=2.6
 reportlab>=4.0

@@ -33,6 +33,10 @@ def money(x) -> str:
     return f"${x:,.2f}"
 
 
+def long_date(d) -> str:
+    return f"{d:%B} {d.day}, {d.year}"
+
+
 def features_summary(features: Features) -> str:
     parts = []
     for t in FEATURE_TYPES:
@@ -114,8 +118,8 @@ def build_quote_pdf(quote: Quote, compress: bool = True) -> bytes:
     # header: shop name | QUOTE + number/dates
     meta = (
         f"<b>{quote.quote_number}</b><br/>"
-        f"Date: {quote.quote_date:%B %-d, %Y}<br/>"
-        f"Valid until: {quote.valid_until:%B %-d, %Y}"
+        f"Date: {long_date(quote.quote_date)}<br/>"
+        f"Valid until: {long_date(quote.valid_until)}"
     )
     header = Table(
         [[Paragraph(_esc(quote.settings.shop_name), shop), Paragraph("QUOTE", big)], ["", Paragraph(meta, right)]],
@@ -204,7 +208,7 @@ def build_quote_pdf(quote: Quote, compress: bool = True) -> bytes:
         [
             [Paragraph("Lead time", label), Paragraph(_esc(quote.settings.lead_time_text), base)],
             [Paragraph("Finish / treatment", label), Paragraph(_esc(quote.spec.finish_treatment or "None"), base)],
-            [Paragraph("Quote valid until", label), Paragraph(f"{quote.valid_until:%B %-d, %Y}", base)],
+            [Paragraph("Quote valid until", label), Paragraph(long_date(quote.valid_until), base)],
         ],
         colWidths=[1.6 * inch, width - 1.6 * inch],
     )
@@ -263,7 +267,7 @@ def quote_email(quote: Quote) -> str:
     lines += [
         f"Lead time: {quote.settings.lead_time_text}",
         f"Finish / treatment: {s.finish_treatment or 'None'}",
-        f"Quote valid until: {quote.valid_until:%B %-d, %Y}",
+        f"Quote valid until: {long_date(quote.valid_until)}",
         "",
         f"The full quote is attached ({quote.quote_number}.pdf). {FOOTER}",
         "",

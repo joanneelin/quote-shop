@@ -38,7 +38,7 @@ Get a key at [console.anthropic.com](https://console.anthropic.com). API use is 
 
 The sidebar holds the shop settings: hourly rate, markup, setup time, minimum order, lead time and the materials table. Prices use whatever is on screen, and **Save settings** writes `settings.json`. That file is created from placeholder defaults on first run and is gitignored. **Replace the defaults with your shop's real numbers.** Feature times, tolerance tiers, finish adders and quantity breaks are edited directly in `settings.json`.
 
-**Tests:** `pytest` (117 tests: pricing, schema, mock and simulated-API extraction, quote PDF and email, and the Streamlit UI driven headlessly).
+**Tests:** `pytest` (124 tests: pricing, schema, mock and simulated-API extraction, quote PDF and email, and the Streamlit UI driven headlessly).
 
 ## How the pricing works
 
@@ -101,11 +101,11 @@ To regenerate them, run `python fixtures/make_sample_drawings.py`. The output is
    ```toml
    ANTHROPIC_API_KEY = "sk-ant-..."
    ```
-   The app copies this secret into the environment at startup. To demo without a key, add `QUOTESHOP_MOCK = "1"` instead.
+   The app copies this secret into the environment at startup. To demo without a key, leave the secret out: with no key the app runs in mock mode.
 4. Click **Deploy**.
 
 **Before sharing the link:**
-- **Restrict who can open it.** There's no login, so anyone who can open the app can spend your API credits. In the app's **Settings → Sharing**, limit viewers to specific email addresses.
+- **Restrict who can open it.** There's no login, so anyone who can open the app can spend your API credits. In the app's sharing settings on Streamlit Cloud, make it private and invite only the people who should use it.
 - **Saved files don't last.** Community Cloud storage is wiped on restarts and redeploys, so `settings.json` and `quotes/` reset there. Download the PDFs you send, and put your real rates in `quoteshop/settings_store.py` (`DEFAULT_SETTINGS`) so they survive. Lasting storage would need a database, which is out of scope for the MVP.
 - **Spend limit (optional):** set a monthly limit in the Anthropic Console under **Settings → Limits**.
 
