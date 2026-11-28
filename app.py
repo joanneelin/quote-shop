@@ -1,0 +1,409 @@
+"""QuoteShop Streamlit UI: upload -> review -> price."""
+
+import hashlib
+
+import pandas as pd
+import streamlit as st
+from pydantic import ValidationError
+
+from quoteshop import config
+from quoteshop.extract import ExtractionError, extract, mime_for_filename
+from quoteshop.pricing import FEATURE_TYPES, price_part
+from quoteshop.schema import CostBreakdown, Features, Material, PartSpec, ShopSettings, Tolerance
+from quoteshop.settings_store import load_settings, save_settings
+
+st.set_page_config(page_title="QuoteShop", page_icon="🛠️", layout="wide")
+
+SAMPLE_PATH = config.FIXTURES_DIR / "sample_bracket.pdf"
+
+FIELD_LABELS = {
+    "part_name": "Part name",
+    "part_number": "Part number",
+    "revision": "Revision",
+    "units": "Units",
+    "material": "Material (as on drawing)",
+    "material_key": "Material",
+    "stock_x": "Length (X)",
+    "stock_y": "Width (Y)",
+    "stock_z": "Height (Z)",
+    "quantity": "Drawing quantity",
+    "tolerances": "Toleranced dimensions",
+    "tightest_tolerance": "Tightest tolerance (±)",
+    "features": "Features",
+    "surface_finish": "Surface finish",
+    "finish_treatment": "Finish / treatment",
+    "notes": "Notes",
+}
+FEATURE_LABELS = {
+    "holes": "Plain holes",
+    "threaded_holes": "Threaded holes",
+    "pockets": "Pockets",
+    "slots": "Slots",
+    "chamfers_fillets": "Chamfers / fillets",
+}
+
+
+def money(x: float) -> str:
+    return f"${x:,.2f}"
+
+
+# ------------------------------------------------------------------ sidebar
+
+
+def sidebar_settings() -> ShopSettings:
+    """Shop settings. Prices use the values on screen; Save writes settings.json."""
+    ss = st.session_state
+    if "saved_settings" not in ss:
+        ss.saved_settings = load_settings()
+    saved: ShopSettings = ss.saved_settings
+
+    sb = st.sidebar
+    sb.header("Shop settings")
+    sb.caption("⚙️ These start as placeholder numbers. Change them to your shop's real rates and save.")
+
+    shop_name = sb.text_input("Shop name", saved.shop_name)
+    hourly_rate = sb.number_input("Hourly rate ($/hr)", min_value=0.0, value=float(saved.hourly_rate), step=5.0)
+    markup_pct = sb.number_input("Markup (%)", min_value=0.0, value=float(saved.markup_pct), step=1.0)
+    setup_minutes = sb.number_input(
+        "Setup time (minutes per order)", min_value=0.0, value=float(saved.setup_minutes_default), step=5.0
+    )
+    minimum_order = sb.number_input("Minimum order ($)", min_value=0.0, value=float(saved.minimum_order), step=10.0)
+    lead_time = sb.text_input("Lead time", saved.lead_time_text)
+
+    sb.subheader("Materials")
+    mat_df = pd.DataFrame(
+        [{"key": k, **m.model_dump()} for k, m in saved.materials.items()],
+        columns=["key", "label", "density_lb_in3", "price_per_lb", "mrr_in3_min"],
+    )
+    edited = sb.data_editor(
+        mat_df,
+        key="materials_editor",
+        num_rows="dynamic",
+        hide_index=True,
+        column_config={
+            "key": st.column_config.TextColumn("Key", required=True),
+            "label": st.column_config.TextColumn("Name", required=True),
+            "density_lb_in3": st.column_config.NumberColumn("lb/in³", format="%.3f", min_value=0.0),
+            "price_per_lb": st.column_config.NumberColumn("$/lb", format="%.2f", min_value=0.0),
+            "mrr_in3_min": st.column_config.NumberColumn("Removal in³/min", format="%.2f", min_value=0.0),
+        },
+    )
+    sb.caption("Feature times, tolerance tiers, finish adders and quantity breaks are in `settings.json`.")
+
+    try:
+        materials = {}
+        for row in edited.to_dict("records"):
+            key = str(row["key"]).strip() if pd.notna(row["key"]) else ""
+            if not key:
+                continue
+            materials[key] = Material(
+                label=row["label"] if pd.notna(row["label"]) else key,
+                density_lb_in3=row["density_lb_in3"],
+                price_per_lb=row["price_per_lb"],
+                mrr_in3_min=row["mrr_in3_min"],
+            )
+        current = saved.model_copy(
+            update={
+                "shop_name": shop_name,
+                "hourly_rate": hourly_rate,
+                "markup_pct": markup_pct,
+                "setup_minutes_default": setup_minutes,
+                "minimum_order": minimum_order,
+                "lead_time_text": lead_time,
+                "materials": materials,
+            }
+        )
+    except (ValidationError, TypeError, ValueError):
+        sb.error("A materials row is incomplete or has a zero/negative value. Using the last saved settings.")
+        return saved
+
+    if current != saved:
+        sb.caption("✏️ Unsaved changes. The prices on the page already use them.")
+    if sb.button("Save settings", type="primary", key="save_settings"):
+        save_settings(current)
+        ss.saved_settings = current
+        sb.success("Saved to settings.json")
+    return current
+
+
+# ------------------------------------------------------------------- upload
+
+
+def upload_step() -> tuple[str, bytes] | None:
+    st.header("1. Upload a drawing")
+    uploaded = st.file_uploader("Part drawing (PDF, PNG or JPG)", type=["pdf", "png", "jpg", "jpeg"])
+    if uploaded is None and st.button("No drawing handy? Use the sample bracket", key="use_sample"):
+        st.session_state.sample_chosen = True
+
+    if uploaded is not None:
+        st.session_state.sample_chosen = False
+        return uploaded.name, uploaded.getvalue()
+    if st.session_state.get("sample_chosen"):
+        return SAMPLE_PATH.name, SAMPLE_PATH.read_bytes()
+    return None
+
+
+def preview(name: str, data: bytes, mime: str) -> None:
+    if mime.startswith("image/"):
+        st.image(data, caption=name, width=480)
+    else:
+        st.markdown(f"📄 **{name}** · {len(data) / 1024:,.0f} KB")
+
+
+# ------------------------------------------------------------------- review
+
+
+def is_uncertain(field: str, uncertain: list[str]) -> bool:
+    parent = field.split(".")[0]
+    return any(u == field or u == parent or u.startswith(field + ".") for u in uncertain)
+
+
+def label(field: str, uncertain: list[str], text: str | None = None) -> str:
+    text = text or FIELD_LABELS[field]
+    return f"⚠️ {text}" if is_uncertain(field, uncertain) else text
+
+
+def review_step(extracted: PartSpec, version: int, settings: ShopSettings, missing_box) -> PartSpec | None:
+    """Editable form seeded from the extraction. Returns the spec as edited."""
+    unc = extracted.uncertain_fields
+    k = lambda name: f"f_{name}_{version}"  # noqa: E731  new keys per extraction reset the form
+    hint = "The AI wasn't sure about this. Check it against the drawing."
+    h = lambda field: hint if is_uncertain(field, unc) else None  # noqa: E731
+
+    if unc:
+        names = ", ".join(FIELD_LABELS.get(f.split(".")[0], f) for f in unc)
+        st.warning(f"⚠️ The AI was unsure about: **{names}**. Check these against the drawing.")
+
+    col1, col2, col3 = st.columns(3)
+    with col1:
+        st.subheader("Part")
+        part_name = st.text_input(label("part_name", unc), extracted.part_name or "", key=k("part_name"), help=h("part_name"))
+        part_number = st.text_input(label("part_number", unc), extracted.part_number or "", key=k("part_number"), help=h("part_number"))
+        revision = st.text_input(label("revision", unc), extracted.revision or "", key=k("revision"), help=h("revision"))
+        quantity = st.number_input(
+            label("quantity", unc), min_value=1, value=extracted.quantity, step=1, key=k("quantity"), help=h("quantity")
+        )
+
+    with col2:
+        st.subheader("Material and size")
+        units = st.radio(
+            label("units", unc), ["in", "mm"], index=["in", "mm"].index(extracted.units),
+            horizontal=True, key=k("units"), help=h("units"),
+        )
+        options = [None, *settings.materials]
+        mk = extracted.material_key if extracted.material_key in settings.materials else None
+        material_key = st.selectbox(
+            label("material_key", unc),
+            options,
+            index=options.index(mk),
+            format_func=lambda key: "— choose a material —" if key is None else f"{settings.materials[key].label} ({key})",
+            key=k("material_key"),
+            help=h("material_key"),
+        )
+        material = st.text_input(label("material", unc), extracted.material or "", key=k("material"), help=h("material"))
+        if extracted.material and extracted.material_key not in settings.materials:
+            st.caption(f"The drawing says **{extracted.material}**, which isn't in your materials list. Pick the closest match.")
+        dims = {}
+        for field, val in (("stock_x", extracted.stock_x), ("stock_y", extracted.stock_y), ("stock_z", extracted.stock_z)):
+            dims[field] = st.number_input(
+                label(field, unc, f"{FIELD_LABELS[field]} ({units})"),
+                min_value=0.0, value=val, step=0.125 if units == "in" else 1.0, format="%.3f",
+                key=k(field), help=h(field),
+            )
+
+    with col3:
+        st.subheader("Tolerance and finish")
+        tightest = st.number_input(
+            label("tightest_tolerance", unc, f"{FIELD_LABELS['tightest_tolerance']} ({units})"),
+            min_value=0.0, value=extracted.tightest_tolerance, step=0.0005 if units == "in" else 0.01, format="%.4f",
+            key=k("tightest_tolerance"), help=h("tightest_tolerance"),
+        )
+        surface_finish = st.text_input(
+            label("surface_finish", unc), extracted.surface_finish or "", key=k("surface_finish"), help=h("surface_finish")
+        )
+        finish_treatment = st.text_input(
+            label("finish_treatment", unc), extracted.finish_treatment or "", key=k("finish_treatment"),
+            help=h("finish_treatment") or "Matched against the finish adders in settings (e.g. anodize, black oxide).",
+        )
+
+    st.subheader(label("features", unc))
+    fcols = st.columns(len(FEATURE_TYPES))
+    counts = {}
+    for col, name in zip(fcols, FEATURE_TYPES):
+        with col:
+            counts[name] = st.number_input(
+                label(f"features.{name}", unc, FEATURE_LABELS[name]),
+                min_value=0, value=getattr(extracted.features, name), step=1,
+                key=k(f"feat_{name}"), help=h(f"features.{name}"),
+            )
+    other = st.text_input(
+        label("features.other", unc, "Other features (comma-separated)"),
+        ", ".join(extracted.features.other), key=k("feat_other"), help=h("features.other"),
+    )
+
+    tcol, ncol = st.columns([3, 2])
+    with tcol:
+        st.markdown(f"**{label('tolerances', unc)}** ({units})")
+        tol_df = pd.DataFrame(
+            [t.model_dump() for t in extracted.tolerances], columns=["feature", "plus", "minus"]
+        ).astype({"feature": "string", "plus": "float", "minus": "float"})
+        tol_edit = st.data_editor(
+            tol_df, num_rows="dynamic", hide_index=True, key=k("tolerances"), width="stretch",
+            column_config={
+                "feature": st.column_config.TextColumn("Feature"),
+                "plus": st.column_config.NumberColumn("+", format="%.4f"),
+                "minus": st.column_config.NumberColumn("−", format="%.4f"),
+            },
+        )
+    with ncol:
+        notes = st.text_area(label("notes", unc, "Notes (one per line)"), "\n".join(extracted.notes), key=k("notes"), height=150)
+
+    tolerances = [
+        Tolerance(feature=str(r["feature"]), plus=float(r["plus"]), minus=float(r["minus"]))
+        for r in tol_edit.to_dict("records")
+        if pd.notna(r["feature"]) and str(r["feature"]).strip() and pd.notna(r["plus"]) and pd.notna(r["minus"])
+    ]
+
+    try:
+        return PartSpec(
+            part_name=part_name.strip() or None,
+            part_number=part_number.strip() or None,
+            revision=revision.strip() or None,
+            units=units,
+            material=material.strip() or None,
+            material_key=material_key,
+            stock_x=dims["stock_x"] or None,
+            stock_y=dims["stock_y"] or None,
+            stock_z=dims["stock_z"] or None,
+            quantity=quantity,
+            tolerances=tolerances,
+            tightest_tolerance=tightest,
+            features=Features(**counts, other=[s.strip() for s in other.split(",") if s.strip()]),
+            surface_finish=surface_finish.strip() or None,
+            finish_treatment=finish_treatment.strip() or None,
+            notes=[n.strip() for n in notes.splitlines() if n.strip()],
+            uncertain_fields=unc,
+        )
+    except ValidationError as e:
+        missing_box.error(f"Some values aren't valid: {e.error_count()} problem(s).\n\n{e}")
+        return None
+
+
+# -------------------------------------------------------------------- quote
+
+
+def quote_step(spec: PartSpec, settings: ShopSettings, missing_box) -> None:
+    st.header("3. Quote")
+    result = price_part(spec, settings)
+    if not result.ok:
+        fields = ", ".join(FIELD_LABELS.get(f, f) for f in result.missing)
+        missing_box.error(f"**Can't price this part yet.** Fill in: {fields}")
+        st.info("Fill in the fields marked in red above to see the price.")
+        return
+
+    b = result.breakdown
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Material / part", money(b.material_cost))
+    m2.metric("Machining / part", money(b.machine_cost), f"{b.cycle_minutes:.1f} min", delta_color="off")
+    m3.metric("Finish / part", money(b.finish_cost))
+    m4.metric("Setup / order", money(b.setup_cost))
+
+    rows = []
+    for line in b.lines:
+        note = []
+        if line.quantity == spec.quantity:
+            note.append("Drawing quantity")
+        if line.minimum_applied:
+            note.append(f"Minimum order ({money(b.minimum_order)}) applied")
+        rows.append(
+            {"Quantity": line.quantity, "Unit price": money(line.unit_price), "Total": money(line.total), "Note": " · ".join(note)}
+        )
+    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+
+    with st.expander("How we calculated this"):
+        render_breakdown(b)
+
+
+def render_breakdown(b: CostBreakdown) -> None:
+    a = b.stock_allowance_in
+    fm = " + ".join(f"{FEATURE_LABELS.get(t, 'Other')} {v:g}" for t, v in b.feature_minutes_detail.items() if v) or "none"
+    tol = f'{b.tightest_tolerance_in:.4f}"' if b.tightest_tolerance_in is not None else "not set"
+    finish = ", ".join(f"{n} {money(v)}" for n, v in b.finish_matches.items()) or "no matching finish adder"
+    steps = [
+        ("Part size", f"{b.part_x_in:.3f} × {b.part_y_in:.3f} × {b.part_z_in:.3f} in", ""),
+        ("Stock size", f"each side + 2 × {a:g} in allowance", f"{b.stock_x_in:.3f} × {b.stock_y_in:.3f} × {b.stock_z_in:.3f} in"),
+        ("Stock volume", "x × y × z", f"{b.stock_volume_in3:.3f} in³"),
+        ("Stock weight", f"volume × {b.density_lb_in3:g} lb/in³ ({b.material_label})", f"{b.stock_weight_lb:.3f} lb"),
+        ("Material cost", f"weight × {money(b.price_per_lb)}/lb", money(b.material_cost)),
+        ("Removed volume", f"stock volume × {b.removal_fraction:g}", f"{b.removed_volume_in3:.3f} in³"),
+        ("Roughing time", f"removed ÷ {b.mrr_in3_min:g} in³/min", f"{b.rough_minutes:.2f} min"),
+        ("Feature time", fm, f"{b.feature_minutes:.2f} min"),
+        ("Tolerance multiplier", f"tightest tolerance {tol}", f"× {b.tolerance_multiplier:g}"),
+        ("Cycle time", "(roughing + features) × multiplier", f"{b.cycle_minutes:.2f} min"),
+        ("Machining cost", f"cycle ÷ 60 × {money(b.hourly_rate)}/hr", money(b.machine_cost)),
+        ("Finish cost", finish, money(b.finish_cost)),
+        ("Setup cost (per order)", f"{b.setup_minutes:g} min ÷ 60 × {money(b.hourly_rate)}/hr", money(b.setup_cost)),
+    ]
+    st.markdown("**Per part**")
+    st.dataframe(pd.DataFrame(steps, columns=["Step", "How", "Value"]), hide_index=True, width="stretch")
+
+    st.markdown(f"**Per quantity** · unit cost = material + machining + finish + setup ÷ qty, then +{b.markup_pct:g}% markup")
+    qrows = [
+        {
+            "Qty": line.quantity,
+            "Setup / part": money(line.setup_per_part),
+            "Unit cost": money(line.unit_cost),
+            f"+{b.markup_pct:g}% markup": money(line.calc_unit_price),
+            "Minimum order": "raised to " + money(line.unit_price) if line.minimum_applied else "",
+            "Total": money(line.total),
+        }
+        for line in b.lines
+    ]
+    st.dataframe(pd.DataFrame(qrows), hide_index=True, width="stretch")
+    st.caption("Every number comes from your shop settings or the reviewed specs. The AI never sets a price.")
+
+
+# --------------------------------------------------------------------- main
+
+
+def main() -> None:
+    settings = sidebar_settings()
+    ss = st.session_state
+
+    st.title("🛠️ QuoteShop")
+    st.caption("Upload a drawing, check the specs, get a draft quote.")
+    if config.is_mock():
+        st.info("**Mock mode.** No API call is made; extraction always returns the sample bracket spec.")
+
+    source = upload_step()
+    if source is None:
+        return
+    name, data = source
+    try:
+        mime = mime_for_filename(name)
+    except ExtractionError as e:
+        st.error(str(e))
+        return
+    preview(name, data, mime)
+
+    file_hash = hashlib.sha256(data).hexdigest()
+    if st.button("Extract specs", type="primary", key="extract"):
+        with st.spinner("Reading the drawing…"):
+            try:
+                ss.extracted = extract(data, mime)
+                ss.extracted_for = file_hash
+                ss.form_version = ss.get("form_version", 0) + 1
+            except ExtractionError as e:
+                st.error(str(e))
+
+    if ss.get("extracted_for") != file_hash:
+        return
+
+    st.header("2. Review the specs")
+    missing_box = st.empty()
+    spec = review_step(ss.extracted, ss.form_version, settings, missing_box)
+    if spec is not None:
+        quote_step(spec, settings, missing_box)
+
+
+main()

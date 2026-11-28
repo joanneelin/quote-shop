@@ -2,7 +2,7 @@
 
 Draft CNC machining quotes from an engineering drawing in under a minute. An AI reads the drawing, the shop owner checks the specs, and a transparent, deterministic pricing engine does the math using the shop's own rates.
 
-> Work in progress. See `SPEC.md` for the full plan. Done so far: M1 (pricing engine) and M2 (sample drawings and mock extraction).
+> Work in progress. See `SPEC.md` for the full plan. Done so far: M1 (pricing engine), M2 (sample drawings and mock extraction) and M3 (Streamlit UI, mock mode).
 
 ## Setup
 
@@ -13,6 +13,18 @@ pip install -r requirements.txt
 cp .env.example .env   # add ANTHROPIC_API_KEY later (M4); not needed yet
 pytest
 ```
+
+## Run the app
+
+```bash
+QUOTESHOP_MOCK=1 streamlit run app.py
+```
+
+1. **Upload** a drawing, or click *Use the sample bracket*, then click **Extract specs**.
+2. **Review** the extracted specs. Fields the AI was unsure about have a ⚠️. If the material or a stock dimension is missing, a red banner lists what to fill in.
+3. **Quote:** prices by quantity update as you edit. Open *How we calculated this* to see every step.
+
+The sidebar holds the shop settings. Prices use whatever is on screen, and **Save settings** writes them to `settings.json`. That file is created from the defaults on first run and is gitignored, since it holds your shop's own rates.
 
 ## Sample drawings and mock mode
 

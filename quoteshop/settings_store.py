@@ -43,8 +43,9 @@ def default_settings() -> ShopSettings:
     return ShopSettings.model_validate(DEFAULT_SETTINGS)
 
 
-def load_settings(path: Path = config.SETTINGS_PATH) -> ShopSettings:
+def load_settings(path: Path | None = None) -> ShopSettings:
     """Read settings.json, creating it from defaults on first run."""
+    path = path or config.SETTINGS_PATH
     if not path.exists():
         settings = default_settings()
         save_settings(settings, path)
@@ -52,8 +53,9 @@ def load_settings(path: Path = config.SETTINGS_PATH) -> ShopSettings:
     return ShopSettings.model_validate_json(path.read_text())
 
 
-def save_settings(settings: ShopSettings, path: Path = config.SETTINGS_PATH) -> None:
+def save_settings(settings: ShopSettings, path: Path | None = None) -> None:
     """Write atomically so a crash mid-save can't leave a half-written file."""
+    path = path or config.SETTINGS_PATH
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(json.dumps(settings.model_dump(mode="json"), indent=2) + "\n")
     tmp.replace(path)
