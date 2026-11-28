@@ -1,0 +1,37 @@
+import pytest
+
+from quoteshop.schema import Features, PartSpec
+from quoteshop.settings_store import default_settings
+
+
+@pytest.fixture
+def settings():
+    return default_settings()
+
+
+@pytest.fixture
+def make_spec():
+    """Build a PartSpec with sensible inch-based defaults; override any field."""
+
+    def _make(**overrides) -> PartSpec:
+        fields = dict(
+            part_name="Bracket",
+            part_number="BR-100",
+            revision="A",
+            units="in",
+            material="AL 6061-T6",
+            material_key="al_6061",
+            stock_x=4.0,
+            stock_y=2.0,
+            stock_z=1.0,
+            quantity=None,
+            tolerances=[],
+            tightest_tolerance=0.005,
+            features=Features(holes=4, threaded_holes=2, pockets=1, chamfers_fillets=4, other=["engraving"]),
+            surface_finish="125 Ra",
+            finish_treatment="Anodize Clear",
+        )
+        fields.update(overrides)
+        return PartSpec(**fields)
+
+    return _make

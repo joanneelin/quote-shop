@@ -1,0 +1,59 @@
+"""Load and save shop settings as JSON."""
+
+import json
+from pathlib import Path
+
+from quoteshop import config
+from quoteshop.schema import ShopSettings
+
+# Placeholder numbers. The UI labels these as editable; shops should replace them.
+DEFAULT_SETTINGS: dict = {
+    "shop_name": "Your Shop Name",
+    "hourly_rate": 95.0,
+    "setup_minutes_default": 45,
+    "markup_pct": 20,
+    "stock_allowance_in": 0.125,
+    "minimum_order": 150.0,
+    "quote_valid_days": 30,
+    "lead_time_text": "2-3 weeks ARO",
+    "materials": {
+        "al_6061": {"label": "Aluminum 6061", "density_lb_in3": 0.098, "price_per_lb": 4.50, "mrr_in3_min": 2.0},
+        "al_7075": {"label": "Aluminum 7075", "density_lb_in3": 0.101, "price_per_lb": 7.00, "mrr_in3_min": 1.8},
+        "ss_304": {"label": "Stainless 304", "density_lb_in3": 0.289, "price_per_lb": 5.00, "mrr_in3_min": 0.4},
+        "ss_316": {"label": "Stainless 316", "density_lb_in3": 0.289, "price_per_lb": 6.50, "mrr_in3_min": 0.35},
+        "steel_1018": {"label": "Steel 1018", "density_lb_in3": 0.284, "price_per_lb": 1.50, "mrr_in3_min": 0.8},
+        "steel_4140": {"label": "Steel 4140", "density_lb_in3": 0.284, "price_per_lb": 2.50, "mrr_in3_min": 0.6},
+        "brass_360": {"label": "Brass 360", "density_lb_in3": 0.307, "price_per_lb": 6.00, "mrr_in3_min": 2.5},
+        "delrin": {"label": "Delrin (acetal)", "density_lb_in3": 0.051, "price_per_lb": 6.00, "mrr_in3_min": 3.0},
+        "titanium_6al4v": {"label": "Titanium 6Al-4V", "density_lb_in3": 0.160, "price_per_lb": 30.0, "mrr_in3_min": 0.2},
+    },
+    "feature_minutes": {"holes": 1.0, "threaded_holes": 2.0, "pockets": 6.0, "slots": 4.0, "chamfers_fillets": 0.5, "other_each": 5.0},
+    "removal_fraction": 0.4,
+    "tolerance_multipliers": [
+        {"max_tol_in": 0.0005, "multiplier": 1.5},
+        {"max_tol_in": 0.001, "multiplier": 1.3},
+        {"max_tol_in": 0.005, "multiplier": 1.1},
+    ],
+    "finish_adders_per_part": {"anodize": 8.0, "black oxide": 4.0, "powder coat": 12.0, "passivate": 3.0},
+    "quantity_breaks": [1, 10, 25, 100],
+}
+
+
+def default_settings() -> ShopSettings:
+    return ShopSettings.model_validate(DEFAULT_SETTINGS)
+
+
+def load_settings(path: Path = config.SETTINGS_PATH) -> ShopSettings:
+    """Read settings.json, creating it from defaults on first run."""
+    if not path.exists():
+        settings = default_settings()
+        save_settings(settings, path)
+        return settings
+    return ShopSettings.model_validate_json(path.read_text())
+
+
+def save_settings(settings: ShopSettings, path: Path = config.SETTINGS_PATH) -> None:
+    """Write atomically so a crash mid-save can't leave a half-written file."""
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(settings.model_dump(mode="json"), indent=2) + "\n")
+    tmp.replace(path)
