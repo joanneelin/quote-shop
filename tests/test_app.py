@@ -213,3 +213,10 @@ def test_corrupt_settings_file_falls_back_to_defaults(monkeypatch, tmp_path):
     assert not app.exception
     assert any("couldn't be read" in e.value for e in app.sidebar.error)
     assert app.sidebar.number_input[0].value == 95.0  # default hourly rate
+
+
+def test_placeholder_shop_name_warns_before_quoting(at):
+    upload_and_extract(at)
+    assert any("placeholder" in w.value for w in at.warning)
+    at.sidebar.text_input[0].set_value("Acme CNC").run()
+    assert not any("placeholder" in w.value for w in at.warning)

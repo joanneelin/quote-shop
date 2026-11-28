@@ -61,6 +61,7 @@ SPECS = {
         "stock_z": 12.0,
         "quantity": 100,
         "tolerances": [
+            {"feature": "OD Ø25.00", "plus": 0.1, "minus": 0.1},
             {"feature": "bore Ø10.00", "plus": 0.02, "minus": 0.02},
             {"feature": "length 12.00", "plus": 0.05, "minus": 0.05},
         ],
@@ -300,7 +301,7 @@ def draw_spacer(c, spec):
     c.setLineWidth(0.9)
     c.circle(cx, cy, bore / 2 * s)
     c.setLineWidth(0.4)
-    c.circle(cx, cy, (bore / 2 + 0.5) * s)  # chamfer edge
+    c.circle(cx, cy, (od / 2 - 0.5) * s)  # inner edge of the 0.5 x 45° OD chamfer
     centermark(c, cx, cy, od / 2 * s)
     leader(c, cx + od / 2 * s * 0.707, cy + od / 2 * s * 0.707, cx + 150, cy + 150, ["Ø25.00 ±0.10"])
     leader(c, cx + bore / 2 * s * 0.707, cy - bore / 2 * s * 0.707, cx + 130, cy - 135, ["Ø10.00 ±0.02 THRU"])

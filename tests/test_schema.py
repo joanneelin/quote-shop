@@ -47,3 +47,20 @@ def test_settings_round_trip(tmp_path):
     assert json.loads(path.read_text())["hourly_rate"] == 120.0
     assert load_settings(path) == s
     assert not path.with_suffix(".json.tmp").exists()
+
+
+def test_api_schema_within_structured_output_limits():
+    """Structured outputs reject schemas with more than 24 optional or 16 union
+    (incl. nullable) parameters with a 400. Fail here first if PartSpec grows."""
+    import anthropic
+
+    optional = unions = 0
+    schema = anthropic.transform_schema(PartSpec)
+    for obj in [schema, *schema.get("$defs", {}).values()]:
+        required = set(obj.get("required", []))
+        for name, prop in obj["properties"].items():
+            optional += name not in required
+            unions += "anyOf" in prop or isinstance(prop.get("type"), list)
+        assert obj["additionalProperties"] is False
+    assert optional <= 24, optional
+    assert unions <= 16, unions

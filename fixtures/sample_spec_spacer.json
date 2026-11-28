@@ -11,6 +11,11 @@
   "quantity": 100,
   "tolerances": [
     {
+      "feature": "OD Ø25.00",
+      "plus": 0.1,
+      "minus": 0.1
+    },
+    {
       "feature": "bore Ø10.00",
       "plus": 0.02,
       "minus": 0.02

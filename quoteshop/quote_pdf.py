@@ -33,6 +33,11 @@ def money(x) -> str:
     return f"${x:,.2f}"
 
 
+def plain_number(x: float) -> str:
+    """0.0005 -> "0.0005", 0.00005 -> "0.00005" (never scientific notation)."""
+    return f"{x:.6f}".rstrip("0").rstrip(".")
+
+
 def long_date(d) -> str:
     return f"{d:%B} {d.day}, {d.year}"
 
@@ -73,7 +78,7 @@ def part_title(spec: PartSpec) -> str:
 
 def spec_rows(quote: Quote) -> list[tuple[str, str]]:
     s = quote.spec
-    tol = f"±{s.tightest_tolerance:g} {s.units}" if s.tightest_tolerance is not None else "Per drawing"
+    tol = f"±{plain_number(s.tightest_tolerance)} {s.units}" if s.tightest_tolerance is not None else "Per drawing"
     return [
         ("Part", s.part_name or "—"),
         ("Part number", s.part_number or "—"),

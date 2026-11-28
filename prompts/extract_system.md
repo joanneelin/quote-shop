@@ -13,7 +13,7 @@ Rules:
   - `chamfers_fillets`: chamfers and fillets/radii called out on the part. "4X R.125" is 4; "0.5 X 45° BOTH ENDS" is 2.
   - `other`: anything else that adds machining time (knurl, engraving, thread on a shaft, undercut), as short text.
 - List every dimension that has its own tolerance in `tolerances`, with `plus` and `minus` as positive numbers.
-- Set `tightest_tolerance` to the smallest `plus` or `minus` value among them. If no dimension has its own tolerance, use the tightest value in the general tolerance block (e.g. ".XXX ±.005" gives 0.005).
+- Set `tightest_tolerance` to the smallest nonzero `plus` or `minus` value among them. Ignore a side that is zero: "+.001/-.000" gives 0.001, not 0. If no dimension has its own tolerance, use the tightest value in the general tolerance block (e.g. ".XXX ±.005" gives 0.005).
 - `material` is the material text exactly as written. Map it to one of these keys in `material_key` if you can: {material_keys}. Otherwise set `material_key` to `null`.
 - `surface_finish` is the roughness callout (e.g. "125 Ra"). `finish_treatment` is any coating or treatment (anodize, black oxide, passivate, plating, powder coat).
 - Put general notes from the drawing in `notes`, one per entry.

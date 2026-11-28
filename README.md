@@ -38,7 +38,7 @@ Get a key at [console.anthropic.com](https://console.anthropic.com). API use is 
 
 The sidebar holds the shop settings: hourly rate, markup, setup time, minimum order, lead time and the materials table. Prices use whatever is on screen, and **Save settings** writes `settings.json`. That file is created from placeholder defaults on first run and is gitignored. **Replace the defaults with your shop's real numbers.** Feature times, tolerance tiers, finish adders and quantity breaks are edited directly in `settings.json`.
 
-**Tests:** `pytest` (124 tests: pricing, schema, mock and simulated-API extraction, quote PDF and email, and the Streamlit UI driven headlessly).
+**Tests:** `pytest` (132 tests: pricing, schema, mock and simulated-API extraction, quote PDF and email, and the Streamlit UI driven headlessly).
 
 ## How the pricing works
 

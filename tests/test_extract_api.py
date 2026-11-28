@@ -59,7 +59,7 @@ def test_pdf_request_shape():
     extract(PDF, "application/pdf", client=client)
 
     (req,) = client.requests
-    assert req["model"] == config.MODEL == "claude-sonnet-5-5"
+    assert req["model"] == config.MODEL
     assert req["max_tokens"] >= 4000
 
     doc, instruction = req["messages"][0]["content"]
@@ -85,6 +85,11 @@ def test_image_request_shape(mime, expected):
     block = client.requests[0]["messages"][0]["content"][0]
     assert block["type"] == "image"
     assert block["source"]["media_type"] == expected
+
+
+def test_default_model_matches_decisions():
+    # QUOTESHOP_MODEL may override it locally, so check the default itself.
+    assert 'os.getenv("QUOTESHOP_MODEL", "claude-sonnet-5-5")' in (config.ROOT / "quoteshop" / "config.py").read_text()
 
 
 def test_system_prompt_lists_material_keys():

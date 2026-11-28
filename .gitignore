@@ -7,3 +7,4 @@ __pycache__/
 quotes/
 .DS_Store
 settings.json
+*.tmp

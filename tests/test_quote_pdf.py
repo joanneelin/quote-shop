@@ -127,3 +127,10 @@ def test_long_date_has_no_leading_zero():
     from quoteshop.quote_pdf import long_date
 
     assert long_date(date(2026, 12, 5)) == "December 5, 2026"
+
+
+@pytest.mark.parametrize("x, text", [(0.0005, "0.0005"), (0.00005, "0.00005"), (0.02, "0.02"), (0.1, "0.1"), (5.0, "5")])
+def test_plain_number_never_scientific(x, text):
+    from quoteshop.quote_pdf import plain_number
+
+    assert plain_number(x) == text

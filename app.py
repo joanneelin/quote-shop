@@ -10,10 +10,10 @@ from pydantic import ValidationError
 from quoteshop import config
 from quoteshop.extract import ExtractionError, extract, mime_for_filename
 from quoteshop.pricing import FEATURE_TYPES, price_part, price_rows
-from quoteshop.quote_pdf import build_quote_pdf, quote_email
+from quoteshop.quote_pdf import build_quote_pdf, plain_number, quote_email
 from quoteshop.quote_store import create_quote
 from quoteshop.schema import CostBreakdown, Features, Material, PartSpec, ShopSettings, Tolerance
-from quoteshop.settings_store import default_settings, load_settings, save_settings
+from quoteshop.settings_store import DEFAULT_SETTINGS, default_settings, load_settings, save_settings
 
 st.set_page_config(page_title="QuoteShop", page_icon="🛠️", layout="wide")
 
@@ -376,6 +376,9 @@ def send_step(spec: PartSpec, settings: ShopSettings, b: CostBreakdown) -> None:
     if email.strip() and "@" not in email:
         c2.caption("⚠️ That doesn't look like an email address.")
 
+    if settings.shop_name == DEFAULT_SETTINGS["shop_name"]:
+        st.warning("Your shop name is still the placeholder. Set it in the sidebar so it prints on the quote.")
+
     if st.button("Create quote", type="primary", key="create_quote"):
         quote = create_quote(spec, settings, b, name, email)
         ss.quote = quote
@@ -403,7 +406,7 @@ def send_step(spec: PartSpec, settings: ShopSettings, b: CostBreakdown) -> None:
 def render_breakdown(b: CostBreakdown) -> None:
     a = b.stock_allowance_in
     fm = " + ".join(f"{FEATURE_LABELS.get(t, 'Other')} {v:g}" for t, v in b.feature_minutes_detail.items() if v) or "none"
-    tol = f'{b.tightest_tolerance_in:.4f}"' if b.tightest_tolerance_in is not None else "not set"
+    tol = f'{plain_number(b.tightest_tolerance_in)}"' if b.tightest_tolerance_in is not None else "not set"
     finish = ", ".join(f"{n} {money(v)}" for n, v in b.finish_matches.items()) or "no matching finish adder"
     steps = [
         ("Part size", f"{b.part_x_in:.3f} × {b.part_y_in:.3f} × {b.part_z_in:.3f} in", ""),
