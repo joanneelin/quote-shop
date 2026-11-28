@@ -390,7 +390,7 @@ def main() -> None:
     if st.button("Extract specs", type="primary", key="extract"):
         with st.spinner("Reading the drawing…"):
             try:
-                ss.extracted = extract(data, mime)
+                ss.extracted = extract(data, mime, material_keys=list(settings.materials))
                 ss.extracted_for = file_hash
                 ss.form_version = ss.get("form_version", 0) + 1
             except ExtractionError as e:

@@ -31,7 +31,7 @@ The flow:
 | Language | Python 3.11+ | Fastest path for one person |
 | UI | Streamlit | Upload, forms and download buttons in a few lines |
 | LLM | Anthropic API, model `claude-sonnet-5-5` (set in config, easy to swap) | Reads PDFs and images natively |
-| Structured output | Tool use with a forced tool (`tool_choice`) and a JSON schema | More reliable than asking for JSON in text |
+| Structured output | Structured outputs (`output_config.format`) with the `PartSpec` JSON schema | Guaranteed schema-valid JSON. *Changed in M4 (approved): `claude-sonnet-5-5` rejects forced `tool_choice`.* |
 | PDF generation | `reportlab` | No system dependencies |
 | Storage | Local JSON files (`settings.json`, `quotes/`) | No database for the MVP |
 | Tests | `pytest` | Pricing logic must be unit tested |
@@ -115,8 +115,8 @@ Also define `ShopSettings`, `CostBreakdown` and `Quote` (see sections 6 and 7).
 ## 5. Extraction (`extract.py`)
 
 - **Input:** file bytes and MIME type. PDFs go in as a `document` content block (base64, `application/pdf`); PNG and JPG go in as an `image` block.
-- **Call:** one Messages API request with one tool, `record_part_spec`, whose `input_schema` is the JSON schema of `PartSpec`, and `tool_choice = {"type": "tool", "name": "record_part_spec"}`.
-- **Parse:** validate the tool input with `PartSpec.model_validate`. If validation fails, retry once, passing the error back to the model. If it still fails, raise a clear error the UI can show.
+- **Call:** one Messages API request with `output_config.format` set to the JSON schema of `PartSpec` (structured outputs), so the reply is guaranteed to be JSON matching the schema.
+- **Parse:** validate the JSON reply with `PartSpec.model_validate_json`. If validation fails, retry once, passing the error back to the model. If it still fails, raise a clear error the UI can show.
 - **Mock mode:** if `QUOTESHOP_MOCK=1` or no API key is set, return `fixtures/sample_spec_bracket.json` instead of calling the API. Everything else must work in mock mode, so the UI and pricing can be built and tested with no key.
 - **Never** let the extraction step return prices.
 
@@ -239,7 +239,7 @@ Do these in order. Each one must end with passing tests and a commit.
 - **M1: Skeleton and pricing.** Project layout, `schema.py`, `settings_store.py`, `pricing.py` with defaults, and `tests/test_pricing.py`. Cover at least: aluminum vs stainless (stainless costs more), the tolerance multiplier tiers, setup amortizing over quantity, the minimum order floor, mm-to-inch conversion, and missing-field handling. *Done when* `pytest` passes.
 - **M2: Fixtures and mock extraction.** Write `fixtures/make_sample_drawings.py`, which uses reportlab to draw 2 or 3 simple fake drawings (a bracket, a round spacer, a plate with a tapped-hole pattern) with a title block, dimensions, tolerances and a material callout. Write the matching expected JSON files and `extract.py` with mock mode. *Done when* mock extraction returns a valid `PartSpec`.
 - **M3: Streamlit UI end to end in mock mode.** Upload, review form, price table and breakdown. *Done when* `QUOTESHOP_MOCK=1 streamlit run app.py` works end to end.
-- **M4: Real extraction.** Wire up the Anthropic API with forced tool use, the retry, and the system prompt. Test against the 3 sample drawings and note any field errors in `README.md`. *Done when* real extraction gets material, units, stock size and quantity right on all 3 samples.
+- **M4: Real extraction.** Wire up the Anthropic API with structured outputs, the retry, and the system prompt. Test against the 3 sample drawings and note any field errors in `README.md`. *Done when* real extraction gets material, units, stock size and quantity right on all 3 samples.
 - **M5: Quote PDF, saving and deploy notes.** `quote_pdf.py`, the email text, saving to `quotes/`, and a README section on deploying to Streamlit Community Cloud with the API key in secrets. *Done when* the downloaded PDF opens and looks professional.
 
 ---

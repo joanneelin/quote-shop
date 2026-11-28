@@ -2,7 +2,7 @@
 
 Draft CNC machining quotes from an engineering drawing in under a minute. An AI reads the drawing, the shop owner checks the specs, and a transparent, deterministic pricing engine does the math using the shop's own rates.
 
-> Work in progress. See `SPEC.md` for the full plan. Done so far: M1 (pricing engine), M2 (sample drawings and mock extraction) and M3 (Streamlit UI, mock mode).
+> Work in progress. See `SPEC.md` for the full plan. Done so far: M1 (pricing engine), M2 (sample drawings and mock extraction), M3 (Streamlit UI, mock mode), and M4 code (real extraction, tested against a simulated API; the live accuracy check is still to run).
 
 ## Setup
 
@@ -10,7 +10,7 @@ Draft CNC machining quotes from an engineering drawing in under a minute. An AI 
 python3.11 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env   # add ANTHROPIC_API_KEY later (M4); not needed yet
+cp .env.example .env   # add ANTHROPIC_API_KEY for real extraction; optional
 pytest
 ```
 
@@ -25,6 +25,22 @@ QUOTESHOP_MOCK=1 streamlit run app.py
 3. **Quote:** prices by quantity update as you edit. Open *How we calculated this* to see every step.
 
 The sidebar holds the shop settings. Prices use whatever is on screen, and **Save settings** writes them to `settings.json`. That file is created from the defaults on first run and is gitignored, since it holds your shop's own rates.
+
+## How extraction works
+
+`quoteshop/extract.py` sends the drawing (a PDF as a `document` block, or an image as an `image` block) to `claude-sonnet-5-5` in a single request. It uses **structured outputs**: `output_config.format` is set to the `PartSpec` JSON schema, so the reply is always JSON in that shape. The system prompt is in `prompts/extract_system.md`, and the shop's current material keys are filled into it.
+
+- **Validation:** the reply is checked with Pydantic. If that fails, or the reply was cut off, the error goes back to the model and it gets one more try. If the second try also fails, the UI shows a clear error and you can enter the specs by hand.
+- **Refusals:** the request uses server-side fallback (`fallbacks: "default"`), so if the model declines, another model takes over. If every model declines, the UI says so.
+- **Privacy:** API errors become plain-English messages, and file contents are never logged.
+
+**Accuracy on the samples.** Run `python fixtures/check_real_extraction.py`. It needs an API key and costs a few cents. It extracts all three sample drawings and checks material, units, stock size and quantity against the expected specs.
+
+| Sample | Required fields | Other field differences |
+|---|---|---|
+| bracket | _not run yet_ | |
+| spacer | _not run yet_ | |
+| plate | _not run yet_ | |
 
 ## Sample drawings and mock mode
 
