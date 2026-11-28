@@ -1,74 +1,58 @@
 # QuoteShop
 
-Draft CNC machining quotes from an engineering drawing in under a minute. An AI reads the drawing, the shop owner checks the specs, and a transparent, deterministic pricing engine does the math using the shop's own rates.
+**Draft CNC machining quotes from an engineering drawing in under a minute.** Small job shops still quote by hand, often 30 to 60 minutes per part. With QuoteShop, the estimator uploads a drawing (PDF, PNG or JPG). An AI reads the material, dimensions, tolerances, features and quantity, the estimator checks and fixes those specs in a form, and a transparent pricing engine turns them into a price for each quantity using the shop's own rates. The AI never sets a price: every dollar traces back to a formula and a setting the shop controls. One click then produces a professional quote PDF and an email ready to paste.
 
-> Work in progress. See `SPEC.md` for the full plan. Done so far: M1 (pricing engine), M2 (sample drawings and mock extraction), M3 (Streamlit UI, mock mode), and M4 code (real extraction, tested against a simulated API; the live accuracy check is still to run).
+![Example quote PDF](docs/quote_example.png)
 
-## Setup
+> _Add a screenshot or GIF of the app here: run it, go through upload → review → quote, and save it as `docs/app.png` or `docs/app.gif`._
+
+## Run it
 
 ```bash
 python3.11 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env   # add ANTHROPIC_API_KEY for real extraction; optional
-pytest
 ```
 
-## Run the app
+**Without an API key (mock mode).** Everything works except reading the drawing: extraction always returns the sample bracket's specs.
 
 ```bash
 QUOTESHOP_MOCK=1 streamlit run app.py
 ```
 
+**With an API key.** Real extraction with `claude-sonnet-5-5`:
+
+```bash
+cp .env.example .env    # set ANTHROPIC_API_KEY=sk-ant-... and QUOTESHOP_MOCK=0
+streamlit run app.py
+```
+
+Get a key at [console.anthropic.com](https://console.anthropic.com). API use is prepaid and separate from a Claude.ai subscription, and each drawing costs a few cents.
+
+**Using the app**
+
 1. **Upload** a drawing, or click *Use the sample bracket*, then click **Extract specs**.
-2. **Review** the extracted specs. Fields the AI was unsure about have a ⚠️. If the material or a stock dimension is missing, a red banner lists what to fill in.
-3. **Quote:** prices by quantity update as you edit. Open *How we calculated this* to see every step.
+2. **Review** the specs. Fields the AI was unsure about have a ⚠️. If the material or a stock dimension is missing, a red banner lists what to fill in.
+3. **Quote:** prices by quantity update as you edit. *How we calculated this* shows every step.
+4. **Send:** enter the customer and click **Create quote**. The quote gets a number (`Q-YYYYMMDD-###`) and is saved to `quotes/<number>.json` (spec, settings snapshot and breakdown). Then download the PDF and copy the email text.
 
-The sidebar holds the shop settings. Prices use whatever is on screen, and **Save settings** writes them to `settings.json`. That file is created from the defaults on first run and is gitignored, since it holds your shop's own rates.
+The sidebar holds the shop settings: hourly rate, markup, setup time, minimum order, lead time and the materials table. Prices use whatever is on screen, and **Save settings** writes `settings.json`. That file is created from placeholder defaults on first run and is gitignored. **Replace the defaults with your shop's real numbers.** Feature times, tolerance tiers, finish adders and quantity breaks are edited directly in `settings.json`.
 
-## How extraction works
+**Tests:** `pytest` (117 tests: pricing, schema, mock and simulated-API extraction, quote PDF and email, and the Streamlit UI driven headlessly).
 
-`quoteshop/extract.py` sends the drawing (a PDF as a `document` block, or an image as an `image` block) to `claude-sonnet-5-5` in a single request. It uses **structured outputs**: `output_config.format` is set to the `PartSpec` JSON schema, so the reply is always JSON in that shape. The system prompt is in `prompts/extract_system.md`, and the shop's current material keys are filled into it.
+## How the pricing works
 
-- **Validation:** the reply is checked with Pydantic. If that fails, or the reply was cut off, the error goes back to the model and it gets one more try. If the second try also fails, the UI shows a clear error and you can enter the specs by hand.
-- **Refusals:** the request uses server-side fallback (`fallbacks: "default"`), so if the model declines, another model takes over. If every model declines, the UI says so.
-- **Privacy:** API errors become plain-English messages, and file contents are never logged.
-
-**Accuracy on the samples.** Run `python fixtures/check_real_extraction.py`. It needs an API key and costs a few cents. It extracts all three sample drawings and checks material, units, stock size and quantity against the expected specs.
-
-| Sample | Required fields | Other field differences |
-|---|---|---|
-| bracket | _not run yet_ | |
-| spacer | _not run yet_ | |
-| plate | _not run yet_ | |
-
-## Sample drawings and mock mode
-
-`fixtures/make_sample_drawings.py` draws three fake drawings with reportlab, each with a title block, dimensions, tolerances and a material callout:
-
-| File | Part | Material | Units |
-|---|---|---|---|
-| `sample_bracket.pdf` | Mounting bracket with a pocket, bore and tapped holes | AL 6061-T6 | in |
-| `sample_spacer.pdf` | Round spacer | SS 304 | mm |
-| `sample_plate.pdf` | Plate with an 8× tapped-hole pattern and dowel holes | CRS 1018 | in |
-
-Each one has a matching `sample_spec_<name>.json` with the extraction we expect. To regenerate them, run `python fixtures/make_sample_drawings.py`. The output is reproducible, and a test checks it matches the committed files.
-
-**Mock mode:** if `QUOTESHOP_MOCK=1` is set, or there's no `ANTHROPIC_API_KEY`, `extract()` returns `sample_spec_bracket.json` without calling the API.
-
-## How pricing works
-
-All math lives in `quoteshop/pricing.py` (pure functions, no I/O). Every number comes from `settings.json` (created from placeholder defaults on first run; replace them with your shop's real numbers) or from the part spec. Specs in mm are converted to inches.
+All math lives in `quoteshop/pricing.py`: pure functions with no I/O. Every number comes from the settings or the reviewed spec. Specs in mm are converted to inches.
 
 ```
-stock_volume   = (x + 2a)(y + 2a)(z + 2a)          a = stock_allowance_in
-material_cost  = stock_volume × density × price_per_lb
-rough_minutes  = stock_volume × removal_fraction ÷ mrr_in3_min
-feature_minutes= Σ count × feature_minutes[type]  (+ other_each per "other" feature)
-cycle_minutes  = (rough + feature) × tolerance_multiplier
-machine_cost   = cycle_minutes ÷ 60 × hourly_rate
-finish_cost    = sum of every finish adder whose name appears in the finish/treatment text
-setup_cost     = setup_minutes ÷ 60 × hourly_rate   (once per order)
+stock_volume    = (x + 2a)(y + 2a)(z + 2a)            a = stock_allowance_in
+material_cost   = stock_volume × density × price_per_lb
+rough_minutes   = stock_volume × removal_fraction ÷ mrr_in3_min
+feature_minutes = Σ count × feature_minutes[type]  (+ other_each per "other" feature)
+cycle_minutes   = (rough + feature) × tolerance_multiplier
+machine_cost    = cycle_minutes ÷ 60 × hourly_rate
+finish_cost     = sum of every finish adder whose name appears in the finish/treatment text
+setup_cost      = setup_minutes ÷ 60 × hourly_rate     (once per order)
 
 per quantity Q:
 unit_cost  = material + machine + finish + setup ÷ Q
@@ -77,6 +61,84 @@ total      = max(unit_price × Q, minimum_order)
 ```
 
 - **Tolerance multiplier:** the tightest tier whose `max_tol_in` is at least the part's tightest tolerance. If no tier matches, or the tolerance is unknown, it's 1.0.
-- **Minimum order:** when the floor kicks in, the unit price is raised to `total ÷ Q` so the quote multiplies out, and the line is flagged `minimum_applied`.
-- **Missing inputs:** if the material key or any stock dimension is missing, nothing is priced. The engine returns the list of missing fields instead.
-- Money is rounded only for display.
+- **Minimum order:** when the floor applies, the unit price is raised to `total ÷ Q` and the line is marked.
+- **Rounding:** money is rounded only for display. Customer-facing unit prices are rounded to the cent, and the extended total is that unit price × quantity, so every line multiplies out exactly. When the minimum applies, the unit price is rounded up so the total never falls below the minimum.
+- **Missing inputs:** with no material or no stock size, nothing is priced, and the UI lists what's missing.
+
+## How extraction works
+
+`quoteshop/extract.py` sends the drawing to `claude-sonnet-5-5` in one request. It uses **structured outputs**: `output_config.format` is set to the `PartSpec` JSON schema, so the reply is always JSON in that shape. The system prompt is in `prompts/extract_system.md`, and the shop's material keys are filled into it.
+
+- **Validation and retry:** the reply is checked with Pydantic. If it fails, or the reply was cut off, the error goes back to the model for one more try. If that also fails, the UI shows a clear error and you can enter the specs by hand.
+- **Refusals:** server-side fallback (`fallbacks: "default"`) passes a declined request to another model.
+- **Privacy:** uploads stay in memory and are never logged or saved. Only the reviewed spec and the quote are stored.
+
+**Accuracy on the samples.** Run `python fixtures/check_real_extraction.py`. It needs an API key and costs a few cents. It extracts the three sample drawings and checks material, units, stock size and quantity against the expected specs.
+
+| Sample | Required fields | Other field differences |
+|---|---|---|
+| bracket | _not run yet_ | |
+| spacer | _not run yet_ | |
+| plate | _not run yet_ | |
+
+## Sample drawings
+
+`fixtures/make_sample_drawings.py` draws three fake drawings with reportlab, each with a title block, dimensions, tolerances and a material callout. Each has a matching `sample_spec_<name>.json` with the expected extraction.
+
+| File | Part | Material | Units |
+|---|---|---|---|
+| `sample_bracket.pdf` | Mounting bracket with a pocket, bore and tapped holes | AL 6061-T6 | in |
+| `sample_spacer.pdf` | Round spacer | SS 304 | mm |
+| `sample_plate.pdf` | Plate with an 8× tapped-hole pattern and dowel holes | CRS 1018 | in |
+
+To regenerate them, run `python fixtures/make_sample_drawings.py`. The output is reproducible, and a test checks it matches the committed files.
+
+## Deploy to Streamlit Community Cloud
+
+1. Push this repo to GitHub. A private repo works. `.env`, `settings.json` and `quotes/` are gitignored, so no key or shop data is pushed.
+2. Go to [share.streamlit.io](https://share.streamlit.io), click **Create app**, and choose the repo, branch `main` and main file `app.py`.
+3. Under **Advanced settings**, pick **Python 3.11** and paste into **Secrets**:
+   ```toml
+   ANTHROPIC_API_KEY = "sk-ant-..."
+   ```
+   The app copies this secret into the environment at startup. To demo without a key, add `QUOTESHOP_MOCK = "1"` instead.
+4. Click **Deploy**.
+
+**Before sharing the link:**
+- **Restrict who can open it.** There's no login, so anyone who can open the app can spend your API credits. In the app's **Settings → Sharing**, limit viewers to specific email addresses.
+- **Saved files don't last.** Community Cloud storage is wiped on restarts and redeploys, so `settings.json` and `quotes/` reset there. Download the PDFs you send, and put your real rates in `quoteshop/settings_store.py` (`DEFAULT_SETTINGS`) so they survive. Lasting storage would need a database, which is out of scope for the MVP.
+- **Spend limit (optional):** set a monthly limit in the Anthropic Console under **Settings → Limits**.
+
+## Known limitations
+
+- **One part per drawing.** No assemblies, multi-sheet RFQ packages or STEP/CAD files.
+- **Simple pricing model.** It's an estimate from the stock envelope, a fixed removal fraction and per-feature minutes. It doesn't model setups per operation, fixturing, 5-axis work, outside processing beyond flat finish adders, or material minimums. Treat the output as a draft for an estimator to check.
+- **Real extraction is untested on live drawings.** The API path is tested against a simulated API, but the accuracy check on the samples hasn't been run yet (see above).
+- **No preview for PDF uploads.** The app shows the filename and size, not a picture of the first page.
+- **No accounts and no shared storage.** Settings and quotes are local files, and the app has no login, so anyone who can open it can use it.
+- **Some settings are file-only.** Feature times, tolerance tiers, finish adders and quantity breaks are edited in `settings.json`, not the UI.
+
+## Roadmap (after the MVP)
+
+1. Accept STEP files and compute the stock envelope from the geometry.
+2. "Similar past quotes": find saved quotes with a similar material and size.
+3. Let the shop correct the AI's feature counts and use those corrections to tune `feature_minutes`.
+4. Batch upload: quote a whole RFQ package of drawings at once.
+5. Evaluation script: run extraction over all fixtures and report per-field accuracy (`fixtures/check_real_extraction.py` is a start).
+
+## Project layout
+
+```
+app.py                      Streamlit UI (upload -> review -> price -> quote)
+quoteshop/
+  config.py                 model name, paths, mock-mode switch
+  schema.py                 Pydantic models: PartSpec, ShopSettings, CostBreakdown, Quote, ...
+  extract.py                drawing -> PartSpec (Anthropic API or mock)
+  pricing.py                pure pricing functions + display rounding
+  quote_pdf.py              quote PDF and email text
+  quote_store.py            quote numbering and saving to quotes/
+  settings_store.py         default settings, load/save settings.json
+prompts/extract_system.md   extraction system prompt
+fixtures/                   sample drawings, expected specs, generator, accuracy check
+tests/                      pytest suite
+```

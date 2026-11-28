@@ -15,6 +15,7 @@ BRACKET_PDF = (config.FIXTURES_DIR / "sample_bracket.pdf").read_bytes()
 def at(monkeypatch, tmp_path):
     monkeypatch.setenv("QUOTESHOP_MOCK", "1")
     monkeypatch.setattr(config, "SETTINGS_PATH", tmp_path / "settings.json")
+    monkeypatch.setattr(config, "QUOTES_DIR", tmp_path / "quotes")
     app = AppTest.from_file(APP, default_timeout=30)
     app.run()
     assert not app.exception
@@ -56,7 +57,7 @@ def test_upload_extract_review_and_price(at):
 
     q25 = row_for(at, 25)
     assert q25["Unit price"] == "$64.79"
-    assert q25["Total"] == "$1,619.86"
+    assert q25["Total"] == "$1,619.75"  # $64.79 x 25, multiplies out exactly
     assert q25["Note"] == "Drawing quantity"
     assert "Minimum order" in row_for(at, 1)["Note"]
 
@@ -123,3 +124,36 @@ def test_new_extraction_resets_form(at):
     at.button(key="extract").click().run()
     assert at.text_input(key="f_part_number_2").value == "BR-1001"
 
+
+
+def test_create_quote_download_and_email(at, tmp_path):
+    upload_and_extract(at)
+    at.text_input(key="customer_name").set_value("Dana Rivera").run()
+    at.text_input(key="customer_email").set_value("dana@example.com").run()
+    at.button(key="create_quote").click().run()
+    assert not at.exception
+
+    saved = list((tmp_path / "quotes").glob("Q-*.json"))
+    assert len(saved) == 1
+    number = saved[0].stem
+    assert any(number in s.value for s in at.success)
+    assert at.get("download_button")
+    email = at.code[0].value
+    assert email.startswith(f"Subject: Quote {number}")
+    assert "Hi Dana," in email
+    assert not at.warning or all("changed after" not in w.value for w in at.warning)
+
+
+def test_editing_after_quote_shows_stale_warning(at):
+    upload_and_extract(at)
+    at.button(key="create_quote").click().run()
+    at.number_input(key="f_quantity_1").set_value(40).run()
+    assert any("changed after" in w.value for w in at.warning)
+
+
+def test_second_quote_gets_next_number(at, tmp_path):
+    upload_and_extract(at)
+    at.button(key="create_quote").click().run()
+    at.button(key="create_quote").click().run()
+    names = sorted(p.stem[-3:] for p in (tmp_path / "quotes").glob("Q-*.json"))
+    assert names == ["001", "002"]

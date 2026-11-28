@@ -1,8 +1,12 @@
 """Deterministic pricing engine. Pure functions, no I/O.
 
 Every number comes from ShopSettings or PartSpec. Lengths are converted to
-inches internally. Money is never rounded here; round only at display time.
+inches internally. Money stays unrounded until price_rows(), which does the
+display-time rounding for anything a customer sees.
 """
+
+from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
+from typing import NamedTuple
 
 from quoteshop.config import MM_PER_IN
 from quoteshop.schema import (
@@ -170,3 +174,30 @@ def _quote_line(
         unit_price=total / q,
         total=total,
     )
+
+
+# ------------------------------------------------------------ display rounding
+
+CENT = Decimal("0.01")
+
+
+class PriceRow(NamedTuple):
+    quantity: int
+    unit_price: Decimal
+    total: Decimal
+    minimum_applied: bool
+
+
+def price_rows(breakdown: CostBreakdown) -> list[PriceRow]:
+    """Customer-facing prices, rounded to cents so quantity x unit price = total exactly.
+
+    When the minimum order applies, the unit price is rounded up, so the total
+    never drops below the minimum.
+    """
+    rows = []
+    for line in breakdown.lines:
+        mode = ROUND_CEILING if line.minimum_applied else ROUND_HALF_UP
+        # round(…, 6) drops float noise (15.000000000000002) before rounding to cents
+        unit = Decimal(str(round(line.unit_price, 6))).quantize(CENT, rounding=mode)
+        rows.append(PriceRow(line.quantity, unit, unit * line.quantity, line.minimum_applied))
+    return rows

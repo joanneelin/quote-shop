@@ -1,6 +1,7 @@
-"""QuoteShop Streamlit UI: upload -> review -> price."""
+"""QuoteShop Streamlit UI: upload -> review -> price -> quote."""
 
 import hashlib
+import os
 
 import pandas as pd
 import streamlit as st
@@ -8,11 +9,20 @@ from pydantic import ValidationError
 
 from quoteshop import config
 from quoteshop.extract import ExtractionError, extract, mime_for_filename
-from quoteshop.pricing import FEATURE_TYPES, price_part
+from quoteshop.pricing import FEATURE_TYPES, price_part, price_rows
+from quoteshop.quote_pdf import build_quote_pdf, quote_email
+from quoteshop.quote_store import create_quote
 from quoteshop.schema import CostBreakdown, Features, Material, PartSpec, ShopSettings, Tolerance
 from quoteshop.settings_store import load_settings, save_settings
 
 st.set_page_config(page_title="QuoteShop", page_icon="🛠️", layout="wide")
+
+# On Streamlit Community Cloud the key lives in secrets; expose it to the SDK.
+try:
+    if "ANTHROPIC_API_KEY" in st.secrets and not os.getenv("ANTHROPIC_API_KEY"):
+        os.environ["ANTHROPIC_API_KEY"] = st.secrets["ANTHROPIC_API_KEY"]
+except FileNotFoundError:
+    pass  # no secrets file locally; .env is used instead
 
 SAMPLE_PATH = config.FIXTURES_DIR / "sample_bracket.pdf"
 
@@ -309,19 +319,52 @@ def quote_step(spec: PartSpec, settings: ShopSettings, missing_box) -> None:
     m4.metric("Setup / order", money(b.setup_cost))
 
     rows = []
-    for line in b.lines:
+    for r in price_rows(b):
         note = []
-        if line.quantity == spec.quantity:
+        if r.quantity == spec.quantity:
             note.append("Drawing quantity")
-        if line.minimum_applied:
+        if r.minimum_applied:
             note.append(f"Minimum order ({money(b.minimum_order)}) applied")
-        rows.append(
-            {"Quantity": line.quantity, "Unit price": money(line.unit_price), "Total": money(line.total), "Note": " · ".join(note)}
-        )
+        rows.append({"Quantity": r.quantity, "Unit price": money(r.unit_price), "Total": money(r.total), "Note": " · ".join(note)})
     st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
 
     with st.expander("How we calculated this"):
         render_breakdown(b)
+
+    send_step(spec, settings, b)
+
+
+def send_step(spec: PartSpec, settings: ShopSettings, b: CostBreakdown) -> None:
+    ss = st.session_state
+    st.subheader("Send the quote")
+    c1, c2 = st.columns(2)
+    name = c1.text_input("Customer name", key="customer_name")
+    email = c2.text_input("Customer email", key="customer_email")
+    if email.strip() and "@" not in email:
+        c2.caption("⚠️ That doesn't look like an email address.")
+
+    if st.button("Create quote", type="primary", key="create_quote"):
+        quote = create_quote(spec, settings, b, name, email)
+        ss.quote = quote
+        ss.quote_pdf = build_quote_pdf(quote)
+        st.toast(f"Saved {quote.quote_number}")
+
+    quote = ss.get("quote")
+    if quote is None:
+        st.caption("Creating a quote gives it a number, saves it to `quotes/`, and makes the PDF and email.")
+        return
+
+    current = (spec, settings, b, name.strip(), email.strip())
+    if current != (quote.spec, quote.settings, quote.breakdown, quote.customer_name, quote.customer_email):
+        st.warning(f"The specs, settings or customer changed after **{quote.quote_number}** was created. Create a new quote to include the changes.")
+
+    st.success(f"**{quote.quote_number}** saved to `quotes/{quote.quote_number}.json`")
+    st.download_button(
+        "Download quote PDF", ss.quote_pdf, file_name=f"{quote.quote_number}.pdf",
+        mime="application/pdf", key="download_pdf",
+    )
+    st.markdown("**Email text** (use the copy button in the corner)")
+    st.code(quote_email(quote), language=None, wrap_lines=True)
 
 
 def render_breakdown(b: CostBreakdown) -> None:

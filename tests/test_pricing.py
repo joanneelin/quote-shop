@@ -250,3 +250,43 @@ def test_changing_settings_changes_price(settings, make_spec):
     assert b.machine_cost == pytest.approx(base.machine_cost * 2)
     assert b.setup_cost == pytest.approx(base.setup_cost * 2)
     assert line_for(b, 10).unit_price == pytest.approx(line_for(b, 10).unit_cost)
+
+
+# ------------------------------------------------------- display rounding
+
+
+def test_price_rows_multiply_out_exactly(settings, make_spec):
+    from decimal import Decimal
+
+    from quoteshop.pricing import price_rows
+
+    b = price_part(make_spec(quantity=37), settings).breakdown
+    for row in price_rows(b):
+        assert row.unit_price == row.unit_price.quantize(Decimal("0.01"))
+        assert row.total == row.unit_price * row.quantity
+        line = line_for(b, row.quantity)
+        assert abs(float(row.unit_price) - line.unit_price) <= 0.005
+
+
+def test_price_rows_never_undercut_minimum(settings, make_spec):
+    from quoteshop.pricing import price_rows
+
+    # $100 minimum over 3 parts: 33.33 x 3 = 99.99 would undercut, so round up to 33.34.
+    s = settings.model_copy(update={"minimum_order": 100.0, "quantity_breaks": [3, 7, 9]})
+    tiny = make_spec(material_key="delrin", stock_x=0.5, stock_y=0.5, stock_z=0.25,
+                     features=Features(), finish_treatment=None, tightest_tolerance=None)
+    rows = {r.quantity: r for r in price_rows(price_part(tiny, s).breakdown)}
+    assert rows[3].minimum_applied
+    assert str(rows[3].unit_price) == "33.34"
+    for r in rows.values():
+        assert r.total >= 100
+
+
+def test_price_rows_exact_minimum_not_bumped(settings, make_spec):
+    from quoteshop.pricing import price_rows
+
+    tiny = make_spec(material_key="delrin", stock_x=0.5, stock_y=0.5, stock_z=0.25,
+                     features=Features(), finish_treatment=None, tightest_tolerance=None)
+    rows = {r.quantity: r for r in price_rows(price_part(tiny, settings).breakdown)}
+    assert str(rows[10].unit_price) == "15.00"  # 150 / 10, no float-noise round-up
+    assert str(rows[10].total) == "150.00"
