@@ -9,11 +9,16 @@ from pydantic import ValidationError
 
 from quoteshop import config
 from quoteshop.extract import ExtractionError, extract, mime_for_filename
+from quoteshop.materials import (
+    COLUMNS, NUMBERS, TEMPLATE_CSV, materials_to_rows, read_materials_file, rows_to_materials,
+)
 from quoteshop.pricing import FEATURE_TYPES, price_part, price_rows
 from quoteshop.quote_pdf import build_quote_pdf, plain_number, quote_email
 from quoteshop.quote_store import create_quote
 from quoteshop.schema import CostBreakdown, Features, Material, PartSpec, ShopSettings, Tolerance
-from quoteshop.settings_store import DEFAULT_SETTINGS, default_settings, load_settings, save_settings
+from quoteshop.settings_store import (
+    DEFAULT_SETTINGS, PLACEHOLDER_FIELDS, default_settings, load_settings, save_settings,
+)
 
 st.set_page_config(page_title="QuoteShop", page_icon="🛠️", layout="wide")
 
@@ -61,6 +66,108 @@ def money(x: float) -> str:
 # ------------------------------------------------------------------ sidebar
 
 
+THEMES = {"system": "System", "light": "Light", "dark": "Dark"}
+
+
+def change_theme() -> None:
+    """Theme applies and saves right away; other unsaved edits stay unsaved."""
+    ss = st.session_state
+    ss.saved_settings = ss.saved_settings.model_copy(update={"theme": ss.theme_choice or "system"})
+    if not ss.get("settings_error"):  # don't overwrite an unreadable file just for the theme
+        save_settings(ss.saved_settings)
+
+
+def apply_theme(theme: str) -> None:
+    """Streamlit has no per-visitor theme call, so this sets it for the whole running app."""
+    base = None if theme == "system" else theme
+    if st.get_option("theme.base") != base:
+        st.config.set_option("theme.base", base)
+        st.rerun()  # the browser picks the theme up at the start of a run
+
+
+def setting_key(field: str) -> str:
+    """New widgets after each save, so a cleared box can't bring back its old value."""
+    return f"set_{field}_{st.session_state.get('save_count', 0)}"
+
+
+def text_setting(title: str, field: str, saved: ShopSettings) -> str | None:
+    value = getattr(saved, field) if field in saved.customized else ""
+    return st.sidebar.text_input(title, value, placeholder=DEFAULT_SETTINGS[field], key=setting_key(field)).strip() or None
+
+
+def number_setting(title: str, field: str, saved: ShopSettings, step: float) -> float | None:
+    key = setting_key(field)
+    # Seeded through session state: a number box created with a value can't be cleared.
+    if field in saved.customized and key not in st.session_state:
+        st.session_state[key] = float(getattr(saved, field))
+    return st.sidebar.number_input(
+        title, min_value=0.0, value=None, step=step, placeholder=f"{DEFAULT_SETTINGS[field]:.2f}", key=key
+    )
+
+
+def import_materials(widget_key: str) -> None:
+    ss = st.session_state
+    upload = ss.get(widget_key)
+    if upload is None:
+        return
+    materials, problems = read_materials_file(upload.name, upload.getvalue())
+    ss.materials_import = (upload.name, len(materials), problems)
+    if materials:
+        ss.materials_draft = materials
+    ss.materials_version = ss.get("materials_version", 0) + 1  # fresh table and upload box
+
+
+def materials_setting(saved: ShopSettings) -> tuple[dict[str, Material], list[str]]:
+    """The shop's own materials (empty while it still uses the examples) and any row problems."""
+    ss = st.session_state
+    sb = st.sidebar
+    version = ss.get("materials_version", 0)
+    columns = {
+        "label": st.column_config.TextColumn("Name"),
+        "price_per_lb": st.column_config.NumberColumn("$/lb", format="%.2f", min_value=0.0),
+        "density_lb_in3": st.column_config.NumberColumn("lb/in³", format="%.3f", min_value=0.0),
+        "mrr_in3_min": st.column_config.NumberColumn("in³/min", format="%.2f", min_value=0.0, help="Material removal rate"),
+        "key": st.column_config.TextColumn("Key", help="Short ID. Filled in from the name if left blank."),
+    }
+
+    sb.subheader("Materials")
+    own = ss.get("materials_draft") or (saved.materials if "materials" in saved.customized else {})
+    examples = sb.empty()
+
+    df = pd.DataFrame(materials_to_rows(own), columns=COLUMNS)
+    df = df.astype({c: "float64" if c in NUMBERS else "object" for c in COLUMNS})
+    edited = sb.data_editor(
+        df, key=f"materials_editor_{version}", num_rows="dynamic", hide_index=True, column_config=columns, placeholder=""
+    )
+    materials, problems = rows_to_materials(edited.to_dict("records"))
+    if problems:
+        sb.warning("Finish these rows to use and save them:\n" + "\n".join(f"- {p}" for p in problems))
+
+    if not materials:
+        with examples.container():
+            st.caption("Examples, used until you add your own below:")
+            rows = pd.DataFrame(materials_to_rows(default_settings().materials), columns=COLUMNS)
+            st.dataframe(rows.style.set_properties(color="#9a9a9a"), hide_index=True, column_config=columns)
+
+    with sb.expander("Upload a spreadsheet instead"):
+        st.caption("CSV or Excel (.xlsx). This replaces the materials in the table.")
+        upload_key = f"materials_file_{version}"
+        st.file_uploader(
+            "Materials file", type=["csv", "xlsx"], key=upload_key, on_change=import_materials, args=(upload_key,)
+        )
+        st.download_button("Download template", TEMPLATE_CSV, "materials_template.csv", "text/csv", on_click="ignore")
+    if "materials_import" in ss:
+        name, count, import_problems = ss.materials_import
+        if count:
+            sb.success(f"Loaded {count} material{'s' if count != 1 else ''} from {name}. Check them, then save.")
+        if import_problems:
+            shown = [f"- {p}" for p in import_problems[:10]]
+            if len(import_problems) > 10:
+                shown.append(f"- …and {len(import_problems) - 10} more")
+            sb.error(("Some rows were skipped:\n" if count else "Nothing was loaded:\n") + "\n".join(shown))
+    return materials, problems
+
+
 def sidebar_settings() -> ShopSettings:
     """Shop settings. Prices use the values on screen; Save writes settings.json."""
     ss = st.session_state
@@ -72,78 +179,51 @@ def sidebar_settings() -> ShopSettings:
             ss.saved_settings = default_settings()
             ss.settings_error = f"`settings.json` couldn't be read, so the defaults are in use. Saving will overwrite it. ({e.__class__.__name__})"
     saved: ShopSettings = ss.saved_settings
+    apply_theme(saved.theme)
 
+    # Light enough to read as an example in both themes.
+    st.html("<style>[data-testid='stSidebar'] input::placeholder{color:#9a9a9a !important;"
+            "-webkit-text-fill-color:#9a9a9a !important;opacity:1}</style>")
     sb.header("Shop settings")
     if ss.get("settings_error"):
         sb.error(ss.settings_error)
     if ss.pop("settings_saved", False):
         sb.success("Saved to settings.json")
-    sb.caption("⚙️ These start as placeholder numbers. Change them to your shop's real rates and save.")
 
-    shop_name = sb.text_input("Shop name", saved.shop_name)
-    hourly_rate = sb.number_input("Hourly rate ($/hr)", min_value=0.0, value=float(saved.hourly_rate), step=5.0)
-    markup_pct = sb.number_input("Markup (%)", min_value=0.0, value=float(saved.markup_pct), step=1.0)
-    setup_minutes = sb.number_input(
-        "Setup time (minutes per order)", min_value=0.0, value=float(saved.setup_minutes_default), step=5.0
+    sb.segmented_control(
+        "Appearance", list(THEMES), default=saved.theme, format_func=THEMES.get, key="theme_choice",
+        required=True, on_change=change_theme,
     )
-    minimum_order = sb.number_input("Minimum order ($)", min_value=0.0, value=float(saved.minimum_order), step=10.0)
-    lead_time = sb.text_input("Lead time", saved.lead_time_text)
 
-    sb.subheader("Materials")
-    mat_df = pd.DataFrame(
-        [{"key": k, **m.model_dump()} for k, m in saved.materials.items()],
-        columns=["key", "label", "density_lb_in3", "price_per_lb", "mrr_in3_min"],
-    )
-    edited = sb.data_editor(
-        mat_df,
-        key=f"materials_editor_{ss.get('settings_version', 0)}",  # new key after save drops stale edits
-        num_rows="dynamic",
-        hide_index=True,
-        column_config={
-            "key": st.column_config.TextColumn("Key", required=True),
-            "label": st.column_config.TextColumn("Name", required=True),
-            "density_lb_in3": st.column_config.NumberColumn("lb/in³", format="%.3f", min_value=0.0),
-            "price_per_lb": st.column_config.NumberColumn("$/lb", format="%.2f", min_value=0.0),
-            "mrr_in3_min": st.column_config.NumberColumn("Removal in³/min", format="%.2f", min_value=0.0),
-        },
-    )
+    entered = {
+        "shop_name": text_setting("Shop name", "shop_name", saved),
+        "hourly_rate": number_setting("Hourly rate ($/hr)", "hourly_rate", saved, step=5.0),
+        "markup_pct": number_setting("Markup (%)", "markup_pct", saved, step=1.0),
+        "setup_minutes_default": number_setting("Setup time (minutes per order)", "setup_minutes_default", saved, step=5.0),
+        "minimum_order": number_setting("Minimum order ($)", "minimum_order", saved, step=10.0),
+        "lead_time_text": text_setting("Lead time", "lead_time_text", saved),
+    }
+    materials, problems = materials_setting(saved)
+    entered["materials"] = materials or None
     sb.caption("Feature times, tolerance tiers, finish adders and quantity breaks are in `settings.json`.")
 
-    try:
-        materials = {}
-        for row in edited.to_dict("records"):
-            key = str(row["key"]).strip() if pd.notna(row["key"]) else ""
-            if not key:
-                continue
-            materials[key] = Material(
-                label=row["label"] if pd.notna(row["label"]) else key,
-                density_lb_in3=row["density_lb_in3"],
-                price_per_lb=row["price_per_lb"],
-                mrr_in3_min=row["mrr_in3_min"],
-            )
-        current = saved.model_copy(
-            update={
-                "shop_name": shop_name,
-                "hourly_rate": hourly_rate,
-                "markup_pct": markup_pct,
-                "setup_minutes_default": setup_minutes,
-                "minimum_order": minimum_order,
-                "lead_time_text": lead_time,
-                "materials": materials,
-            }
-        )
-    except (ValidationError, TypeError, ValueError):
-        sb.error("A materials row is incomplete or has a zero/negative value. Using the last saved settings.")
-        return saved
+    # Anything left blank keeps using its example value.
+    defaults = default_settings()
+    current = saved.model_copy(
+        update={f: getattr(defaults, f) if v is None else v for f, v in entered.items()}
+        | {"customized": [f for f, v in entered.items() if v is not None]}
+    )
 
     if current != saved:
         sb.caption("✏️ Unsaved changes. The prices on the page already use them.")
-    if sb.button("Save settings", type="primary", key="save_settings"):
+    if sb.button("Save settings", type="primary", key="save_settings", disabled=bool(problems)):
         save_settings(current)
         ss.saved_settings = current
-        ss.settings_version = ss.get("settings_version", 0) + 1
+        ss.materials_version = ss.get("materials_version", 0) + 1
+        ss.save_count = ss.get("save_count", 0) + 1
         ss.settings_saved = True
-        ss.pop("settings_error", None)
+        for name in ("settings_error", "materials_draft", "materials_import"):
+            ss.pop(name, None)
         st.rerun()
     return current
 
@@ -153,7 +233,7 @@ def sidebar_settings() -> ShopSettings:
 
 def upload_step() -> tuple[str, bytes] | None:
     st.header("1. Upload a drawing")
-    uploaded = st.file_uploader("Part drawing (PDF, PNG or JPG)", type=["pdf", "png", "jpg", "jpeg"])
+    uploaded = st.file_uploader("Part drawing (PDF, PNG or JPG)", type=["pdf", "png", "jpg", "jpeg"], key="drawing")
     if uploaded is None and st.button("No drawing handy? Use the sample bracket", key="use_sample"):
         st.session_state.sample_chosen = True
 
@@ -377,8 +457,9 @@ def send_step(spec: PartSpec, settings: ShopSettings, b: CostBreakdown) -> None:
     if email.strip() and "@" not in email:
         c2.caption("⚠️ That doesn't look like an email address.")
 
-    if settings.shop_name == DEFAULT_SETTINGS["shop_name"]:
-        st.warning("Your shop name is still the placeholder. Set it in the sidebar so it prints on the quote.")
+    examples = [text for f, text in PLACEHOLDER_FIELDS.items() if f not in settings.customized]
+    if examples:
+        st.warning(f"This quote still uses example values for: **{', '.join(examples)}**. Enter your own in the sidebar.")
 
     if st.button("Create quote", type="primary", key="create_quote"):
         quote = create_quote(spec, settings, b, name, email)

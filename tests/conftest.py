@@ -1,6 +1,6 @@
 import pytest
 
-from quoteshop.schema import Features, PartSpec
+from quoteshop.schema import Features, Material, PartSpec
 from quoteshop.settings_store import default_settings
 
 
@@ -12,7 +12,9 @@ def no_real_gemini(monkeypatch):
 
 @pytest.fixture
 def settings():
-    return default_settings()
+    s = default_settings()
+    s.materials["delrin"] = Material(label="Delrin (acetal)", density_lb_in3=0.051, price_per_lb=6.0, mrr_in3_min=3.0)
+    return s
 
 
 @pytest.fixture

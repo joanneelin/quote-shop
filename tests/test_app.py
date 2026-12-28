@@ -23,7 +23,7 @@ def at(monkeypatch, tmp_path):
 
 
 def upload_and_extract(at):
-    at.file_uploader[0].set_value(("bracket.pdf", BRACKET_PDF, "application/pdf")).run()
+    at.file_uploader(key="drawing").set_value(("bracket.pdf", BRACKET_PDF, "application/pdf")).run()
     at.button(key="extract").click().run()
     assert not at.exception
     return at
@@ -43,7 +43,7 @@ def row_for(at, qty):
 
 def test_starts_with_upload_only(at):
     assert any("Mock mode" in i.value for i in at.info)
-    assert len(at.file_uploader) == 1
+    assert at.file_uploader(key="drawing").value is None
     assert not [h for h in at.header if "Review" in h.value]
 
 
@@ -137,7 +137,7 @@ def test_create_quote_download_and_email(at, tmp_path):
     assert len(saved) == 1
     number = saved[0].stem
     assert any(number in s.value for s in at.success)
-    assert at.get("download_button")
+    assert len(at.get("download_button")) == 2  # the materials template and the quote PDF
     email = at.code[0].value
     assert email.startswith(f"Subject: Quote {number}")
     assert "Hi Dana," in email
@@ -186,7 +186,7 @@ def test_new_extraction_clears_previous_quote(at):
     assert at.success
     at.button(key="extract").click().run()
     assert not [s for s in at.success if "saved to" in s.value]
-    assert not at.get("download_button")
+    assert [d.label for d in at.get("download_button")] == ["Download template"]
 
 
 def test_material_dropdown_shows_drawing_text(at):
@@ -212,11 +212,80 @@ def test_corrupt_settings_file_falls_back_to_defaults(monkeypatch, tmp_path):
     app.run()
     assert not app.exception
     assert any("couldn't be read" in e.value for e in app.sidebar.error)
-    assert app.sidebar.number_input[0].value == 95.0  # default hourly rate
+    assert app.sidebar.number_input[0].value is None
+    assert app.sidebar.number_input[0].placeholder == "95.00"  # example hourly rate
 
 
-def test_placeholder_shop_name_warns_before_quoting(at):
+def example_warning(at):
+    return next((w.value for w in at.warning if "example values" in w.value), "")
+
+
+def test_example_values_warn_before_quoting(at):
     upload_and_extract(at)
-    assert any("placeholder" in w.value for w in at.warning)
+    assert "Shop name, Hourly rate" in example_warning(at)
     at.sidebar.text_input[0].set_value("Acme CNC").run()
-    assert not any("placeholder" in w.value for w in at.warning)
+    assert "Shop name" not in example_warning(at)
+    assert "Hourly rate" in example_warning(at)
+
+
+# ------------------------------------------------- placeholders, theme, import
+
+
+def test_settings_start_blank_with_examples(at, tmp_path):
+    assert all(n.value is None and n.placeholder for n in at.sidebar.number_input)
+    assert all(t.value == "" and t.placeholder for t in at.sidebar.text_input)
+    assert len(at.sidebar.dataframe[0].value) == 3
+    assert not any("Unsaved" in c.value for c in at.sidebar.caption)
+
+
+def test_clearing_a_saved_value_returns_to_the_example(at, tmp_path):
+    at.sidebar.number_input[0].set_value(95.0).run()  # same as the example, but the shop's own
+    at.button(key="save_settings").click().run()
+    assert at.sidebar.number_input[0].value == 95.0
+    assert json.loads((tmp_path / "settings.json").read_text())["customized"] == ["hourly_rate"]
+    at.sidebar.number_input[0].set_value(None).run()
+    at.button(key="save_settings").click().run()
+    assert at.sidebar.number_input[0].value is None
+    assert json.loads((tmp_path / "settings.json").read_text())["customized"] == []
+
+
+def test_zero_is_a_real_value(at):
+    upload_and_extract(at)
+    at.sidebar.number_input[1].set_value(0.0).run()  # no markup
+    assert row_for(at, 25)["Unit price"] != "$64.79"
+    assert "Markup" not in example_warning(at)
+
+
+def test_theme_saves_without_saving_other_edits(at, tmp_path):
+    import streamlit as st
+
+    at.sidebar.number_input[0].set_value(190.0).run()
+    try:
+        at.segmented_control(key="theme_choice").set_value("dark").run()
+        assert not at.exception
+        assert st.get_option("theme.base") == "dark"
+        saved = json.loads((tmp_path / "settings.json").read_text())
+        assert saved["theme"] == "dark" and saved["hourly_rate"] == 95.0
+        assert at.sidebar.number_input[0].value == 190.0
+    finally:
+        st.config.set_option("theme.base", None)
+
+
+def test_import_materials_then_save(at, tmp_path):
+    csv = b"Name,Price per lb,Density,Removal rate\nAL 6061,$4.75,0.098,2\nMystery,,0.1,1\n"
+    at.file_uploader(key="materials_file_0").set_value(("mats.csv", csv, "text/csv")).run()
+    assert not at.exception
+    assert any("Loaded 1 material " in s.value for s in at.sidebar.success)
+    assert any("Row 3 (Mystery) needs a valid price per lb" in e.value for e in at.sidebar.error)
+    at.button(key="save_settings").click().run()
+    saved = json.loads((tmp_path / "settings.json").read_text())
+    assert list(saved["materials"]) == ["al_6061"]
+    assert saved["materials"]["al_6061"]["price_per_lb"] == 4.75
+    assert "materials" in saved["customized"]
+
+
+def test_bad_import_changes_nothing(at):
+    at.file_uploader(key="materials_file_0").set_value(("mats.csv", b"foo,bar\n1,2\n", "text/csv")).run()
+    assert not at.exception
+    assert any("Missing column: name" in e.value for e in at.sidebar.error)
+    assert len(at.sidebar.dataframe[0].value) == 3

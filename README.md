@@ -41,9 +41,9 @@ If both are set, Anthropic is used.
 3. **Quote:** prices by quantity update as you edit. *How we calculated this* shows every step.
 4. **Send:** enter the customer and click **Create quote**. The quote gets a number (`Q-YYYYMMDD-###`) and is saved to `quotes/<number>.json` (spec, settings snapshot and breakdown). Then download the PDF and copy the email text.
 
-The sidebar holds the shop settings: hourly rate, markup, setup time, minimum order, lead time and the materials table. Prices use whatever is on screen, and **Save settings** writes `settings.json`. That file is created from placeholder defaults on first run and is gitignored. **Replace the defaults with your shop's real numbers.** Feature times, tolerance tiers, finish adders and quantity breaks are edited directly in `settings.json`.
+The sidebar holds the shop settings: hourly rate, markup, setup time, minimum order, lead time, the materials table and a light/dark theme. Settings start blank with gray example values, and prices use those examples until you enter your own. Prices use whatever is on screen, and **Save settings** writes `settings.json`, which is gitignored. **Enter your shop's real numbers before sending quotes.** Type materials into the table, or upload a CSV or Excel file with name, price per lb, density (lb/in³) and removal rate (in³/min) columns; a template is in the app. Feature times, tolerance tiers, finish adders and quantity breaks are edited directly in `settings.json`.
 
-**Tests:** `pytest` (154 tests: pricing, schema, mock and simulated-API extraction (Anthropic and Gemini), quote PDF and email, and the Streamlit UI driven headlessly).
+**Tests:** `pytest` (174 tests: pricing, materials import, schema, mock and simulated-API extraction (Anthropic and Gemini), quote PDF and email, and the Streamlit UI driven headlessly).
 
 ## How the pricing works
 
@@ -144,6 +144,7 @@ quoteshop/
   gemini.py                 Gemini backend
   errors.py                 shared error type
   pricing.py                pure pricing functions + display rounding
+  materials.py              materials table checks and CSV/Excel import
   quote_pdf.py              quote PDF and email text
   quote_store.py            quote numbering and saving to quotes/
   settings_store.py         default settings, load/save settings.json

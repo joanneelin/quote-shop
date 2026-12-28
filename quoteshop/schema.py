@@ -82,6 +82,8 @@ class ShopSettings(BaseModel):
     tolerance_multipliers: list[ToleranceRule]
     finish_adders_per_part: dict[str, float]
     quantity_breaks: list[int]
+    customized: list[str] = []  # fields the shop entered itself; the rest are still examples
+    theme: Literal["system", "light", "dark"] = "system"
 
 
 # ------------------------------------------------------------------ pricing

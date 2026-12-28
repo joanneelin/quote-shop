@@ -104,7 +104,7 @@ def test_system_prompt_lists_material_keys():
 def test_default_material_keys_when_none_given():
     client = FakeClient(reply(GOOD_JSON))
     extract(PDF, "application/pdf", client=client)
-    assert "`titanium_6al4v`" in client.requests[0]["system"]
+    assert "`steel_1018`" in client.requests[0]["system"]
 
 
 # ------------------------------------------------------------------ parsing
