@@ -537,11 +537,6 @@ def main() -> None:
     st.caption("Upload a drawing, check the specs, get a draft quote.")
     if config.is_mock():
         st.info("**Mock mode.** No API call is made; extraction always returns the sample bracket spec.")
-    elif config.provider() == "gemini":
-        st.info(
-            "**Reading drawings with Google Gemini.** On the free tier, Google may use uploads to improve "
-            "its products, so don't upload confidential drawings."
-        )
 
     source = upload_step()
     if source is None:
