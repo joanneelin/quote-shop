@@ -152,3 +152,17 @@ prompts/extract_system.md   extraction system prompt
 fixtures/                   sample drawings, expected specs, generator, accuracy check
 tests/                      pytest suite
 ```
+
+## New web app (in progress)
+
+`web/` is a Next.js version of the screens. It calls `quoteshop/api.py`, a small FastAPI
+layer over the same extraction, pricing and PDF code as the Streamlit app, and both share
+`settings.json` and `quotes/`.
+
+```
+.venv/bin/pip install -r requirements.txt   # or: uv pip install -r requirements.txt
+(cd web && npm install)
+./dev.sh                                    # then open http://localhost:3001
+```
+
+There are no logins yet, so don't put it online. Next: accounts and separate shops with Supabase.

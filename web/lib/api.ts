@@ -1,0 +1,96 @@
+export const FEATURES = {
+  holes: "Plain holes",
+  threaded_holes: "Threaded holes",
+  pockets: "Pockets",
+  slots: "Slots",
+  chamfers_fillets: "Chamfers / fillets",
+} as const;
+export type FeatureKey = keyof typeof FEATURES;
+
+export type Spec = {
+  part_name: string | null;
+  part_number: string | null;
+  revision: string | null;
+  units: "in" | "mm";
+  material: string | null;
+  material_key: string | null;
+  stock_x: number | null;
+  stock_y: number | null;
+  stock_z: number | null;
+  quantity: number | null;
+  tolerances: { feature: string; plus: number; minus: number }[];
+  tightest_tolerance: number | null;
+  features: Record<FeatureKey, number> & { other: string[] };
+  surface_finish: string | null;
+  finish_treatment: string | null;
+  notes: string[];
+  uncertain_fields: string[];
+};
+
+export type Price = {
+  rows: { quantity: number; unit: number; total: number; minimum: boolean }[];
+  costs: { material: number; machining: number; finish: number; setup: number };
+  minutes: number;
+  markup_pct: number;
+  steps: [string, string, string][];
+};
+
+export type Theme = "system" | "light" | "dark";
+export type MaterialRow = {
+  key: string;
+  label: string;
+  price_per_lb: number | null;
+  density_lb_in3: number | null;
+  mrr_in3_min: number | null;
+};
+export type SettingValues = {
+  shop_name: string | null;
+  hourly_rate: number | null;
+  markup_pct: number | null;
+  setup_minutes_default: number | null;
+  minimum_order: number | null;
+  lead_time_text: string | null;
+};
+export type Settings = {
+  values: SettingValues;
+  examples: { [K in keyof SettingValues]: NonNullable<SettingValues[K]> };
+  materials: MaterialRow[];
+  example_materials: MaterialRow[];
+  material_options: { key: string; label: string }[];
+  using_examples: string[];
+  theme: Theme;
+};
+
+export async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const unreachable = "The quoting service isn't responding. Check that it's running, then try again.";
+  let res: Response;
+  try {
+    res = await fetch(path, init);
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") throw e;
+    throw new Error(unreachable);
+  }
+  const body = await res.json().catch(() => null);
+  if (res.ok && body !== null) return body as T;
+  if (typeof body?.detail === "string") throw new Error(body.detail);
+  if (Array.isArray(body?.detail)) throw new Error("One of the values isn't allowed. Check for negative numbers or blanks.");
+  throw new Error(unreachable);
+}
+
+export const send = <T,>(method: "POST" | "PUT", path: string, body: unknown, signal?: AbortSignal) =>
+  call<T>(path, { method, signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+export function upload<T>(path: string, file: File) {
+  const form = new FormData();
+  form.append("file", file);
+  return call<T>(path, { method: "POST", body: form });
+}
+
+export const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
+
+export function applyTheme(theme: Theme) {
+  document.documentElement.dataset.theme = theme;
+  try {
+    localStorage.setItem("theme", theme);
+  } catch {}
+}
