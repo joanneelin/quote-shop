@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { applyTheme, send, upload, type MaterialRow, type Settings, type SettingValues, type Theme } from "@/lib/api";
+import { applyTheme, savedTheme, send, upload, type MaterialRow, type Settings, type SettingValues, type Theme } from "@/lib/api";
 import { Field, NumberField, NumberInput } from "./fields";
 
 type Row = MaterialRow & { id: number };
@@ -16,7 +16,8 @@ export default function SettingsDialog({ settings, onClose, onSaved }: {
   const dialog = useRef<HTMLDialogElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const [values, setValues] = useState(settings.values);
-  const [theme, setTheme] = useState<Theme>(settings.theme);
+  const [before] = useState(savedTheme);
+  const [theme, setTheme] = useState<Theme>(before);
   const [rows, setRows] = useState<Row[]>(() => settings.materials.map(withId));
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
@@ -50,7 +51,7 @@ export default function SettingsDialog({ settings, onClose, onSaved }: {
     setSaving(true);
     try {
       const filled = rows.filter((r) => r.label.trim() || COLUMNS.some(([k]) => r[k] !== null)).map(({ id: _id, ...r }) => r);
-      onSaved(await send<Settings>("PUT", "/api/settings", { ...values, materials: filled, theme }));
+      onSaved(await send<Settings>("PUT", "/api/settings", { ...values, materials: filled }));
       applyTheme(theme);
       dialog.current?.close();
     } catch (e) {
@@ -60,7 +61,7 @@ export default function SettingsDialog({ settings, onClose, onSaved }: {
   }
 
   return (
-    <dialog ref={dialog} aria-labelledby="settings-title" onClose={() => { if (!saving) applyTheme(settings.theme); onClose(); }}>
+    <dialog ref={dialog} aria-labelledby="settings-title" onClose={() => { if (!saving) applyTheme(before); onClose(); }}>
       <form onSubmit={(e) => { e.preventDefault(); save(); }}>
         <h2 id="settings-title">Shop settings</h2>
         <p className="muted">Anything left blank uses the gray example value.</p>

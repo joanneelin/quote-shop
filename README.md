@@ -165,4 +165,15 @@ layer over the same extraction, pricing and PDF code as the Streamlit app, and b
 ./dev.sh                                    # then open http://localhost:3001
 ```
 
-There are no logins yet, so don't put it online. Next: accounts and separate shops with Supabase.
+Accounts, shops, invites and quotes live in Supabase. Put the project's URL and publishable key
+in both places (neither is secret):
+
+- `.env`: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`
+- `web/.env.local`: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
+
+`supabase/migrations/` holds the tables and the rules that keep shops apart. The API passes each
+person's own login on to the database and has no admin key, so those rules always apply.
+`(cd web && npm test)` tries to break them. For a full local copy, start Docker and run `npx supabase start`.
+
+Before putting it online: connect an email service in Supabase (its built-in one is only for testing),
+use a paid AI key, and limit how many drawings each shop can upload.

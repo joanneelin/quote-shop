@@ -1,3 +1,5 @@
+import { supabase } from "./supabase";
+
 export const FEATURES = {
   holes: "Plain holes",
   threaded_holes: "Threaded holes",
@@ -58,14 +60,22 @@ export type Settings = {
   example_materials: MaterialRow[];
   material_options: { key: string; label: string }[];
   using_examples: string[];
-  theme: Theme;
 };
+
+export type PastQuote = { number: string; date: string; customer: string; part: string; quantity: number; total: number };
+
+async function withLogin(init: RequestInit = {}): Promise<RequestInit> {
+  const { data } = await supabase.auth.getSession(); // refreshes an expiring token
+  const headers = new Headers(init.headers);
+  if (data.session) headers.set("Authorization", `Bearer ${data.session.access_token}`);
+  return { ...init, headers };
+}
 
 export async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const unreachable = "The quoting service isn't responding. Check that it's running, then try again.";
   let res: Response;
   try {
-    res = await fetch(path, init);
+    res = await fetch(path, await withLogin(init));
   } catch (e) {
     if (e instanceof DOMException && e.name === "AbortError") throw e;
     throw new Error(unreachable);
@@ -86,7 +96,24 @@ export function upload<T>(path: string, file: File) {
   return call<T>(path, { method: "POST", body: form });
 }
 
+export async function downloadPdf(number: string) {
+  const res = await fetch(`/api/quotes/${number}/pdf`, await withLogin());
+  if (!res.ok) throw new Error("The PDF couldn't be downloaded. Try again.");
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${number}.pdf`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 export const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
+
+/** Light or dark is each person's choice, so it stays in their browser. */
+export function savedTheme(): Theme {
+  const t = document.documentElement.dataset.theme;
+  return t === "light" || t === "dark" ? t : "system";
+}
 
 export function applyTheme(theme: Theme) {
   document.documentElement.dataset.theme = theme;

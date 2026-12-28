@@ -1,5 +1,5 @@
-import QuoteApp from "@/components/QuoteApp";
+import Gate from "@/components/Gate";
 
 export default function Page() {
-  return <QuoteApp />;
+  return <Gate />;
 }

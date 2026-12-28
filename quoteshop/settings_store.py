@@ -57,7 +57,10 @@ def load_settings(path: Path | None = None) -> ShopSettings:
         settings = default_settings()
         save_settings(settings, path)
         return settings
-    data = json.loads(path.read_text())
+    return parse_settings(json.loads(path.read_text()))
+
+
+def parse_settings(data: dict) -> ShopSettings:
     if isinstance(data, dict) and "customized" not in data:  # file from before this was tracked
         data["customized"] = [f for f in PLACEHOLDER_FIELDS if f in data and data[f] != DEFAULT_SETTINGS[f]]
     return ShopSettings.model_validate(data)

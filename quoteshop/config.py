@@ -20,6 +20,16 @@ PROMPTS_DIR = ROOT / "prompts"
 MM_PER_IN = 25.4
 
 
+def supabase() -> tuple[str, str]:
+    """(url, publishable key). Neither is secret; the database rules do the protecting."""
+    return os.getenv("SUPABASE_URL", "").rstrip("/"), os.getenv("SUPABASE_PUBLISHABLE_KEY", "")
+
+
+def import_local() -> bool:
+    """Offer this computer's settings.json and quotes/ to a new shop. Only dev.sh turns it on."""
+    return os.getenv("QUOTESHOP_IMPORT_LOCAL") == "1"
+
+
 def gemini_key() -> str:
     return os.getenv("GEMINI_API_KEY", "")
 

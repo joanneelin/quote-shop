@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { money, send, type Price, type Settings, type Spec } from "@/lib/api";
+import { downloadPdf, money, send, type Price, type Settings, type Spec } from "@/lib/api";
 import { Field } from "./fields";
 
 type Priced = { missing: string[]; price: Price | null };
@@ -104,7 +104,7 @@ export default function PricePanel({ spec, settings }: { spec: Spec; settings: S
           {quote ? (
             <div className="done" role="status">
               <h3>Quote {quote.number} is ready</h3>
-              <a className="button primary" href={`/api/quotes/${quote.number}/pdf`} download>Download PDF</a>
+              <button type="button" className="primary" onClick={() => downloadPdf(quote.number).catch((e: Error) => setError(e.message))}>Download PDF</button>
               <Field label="Email to send with it">{(id) => <textarea id={id} rows={9} readOnly value={quote.email} />}</Field>
               <button type="button" onClick={() => navigator.clipboard.writeText(quote.email).then(() => setCopied(true), () => setCopied(false))}>
                 {copied ? "Copied" : "Copy email"}

@@ -1,17 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { applyTheme, call, upload, type Settings, type Spec } from "@/lib/api";
+import { call, upload, type Settings, type Spec } from "@/lib/api";
+import HistoryDialog from "./HistoryDialog";
 import PricePanel from "./PricePanel";
 import SettingsDialog from "./SettingsDialog";
 import SpecForm from "./SpecForm";
+import TeamDialog from "./TeamDialog";
 
 type Drawing = { name: string; url: string; pdf: boolean };
 type Extracted = { spec: Spec; mock: boolean };
 
-export default function QuoteApp() {
+export default function QuoteApp({ me, onLogOut }: { me: { id: string; owner: boolean }; onLogOut: () => void }) {
   const [settings, setSettings] = useState<Settings | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [open, setOpen] = useState<"settings" | "team" | "history" | null>(null);
   const [drawing, setDrawing] = useState<Drawing | null>(null);
   const [spec, setSpec] = useState<Spec | null>(null);
   const [mock, setMock] = useState(false);
@@ -26,7 +28,6 @@ export default function QuoteApp() {
     call<Settings>("/api/settings")
       .then((s) => {
         setSettings(s);
-        applyTheme(s.theme);
         setError("");
       })
       .catch((e: Error) => setError(e.message));
@@ -81,9 +82,12 @@ export default function QuoteApp() {
   return (
     <>
       <header className="topbar">
-        <div className="brand">QuoteShop</div>
+        <div className="brand">QuoteShop{settings?.values.shop_name && <span className="shop">{settings.values.shop_name}</span>}</div>
         <div className="actions">
-          <button type="button" className="on-bar" disabled={!settings} onClick={() => setSettingsOpen(true)}>Shop settings</button>
+          <button type="button" className="on-bar" disabled={!settings} onClick={() => setOpen("settings")}>Shop settings</button>
+          <button type="button" className="on-bar" onClick={() => setOpen("history")}>Past quotes</button>
+          <button type="button" className="on-bar" onClick={() => setOpen("team")}>Team</button>
+          <button type="button" className="on-bar" onClick={onLogOut}>Log out</button>
           {drawing && <button type="button" className="on-bar solid" onClick={startOver}>New quote</button>}
         </div>
       </header>
@@ -152,9 +156,9 @@ export default function QuoteApp() {
         </main>
       )}
 
-      {settingsOpen && settings && (
-        <SettingsDialog settings={settings} onClose={() => setSettingsOpen(false)} onSaved={setSettings} />
-      )}
+      {open === "settings" && settings && <SettingsDialog settings={settings} onClose={() => setOpen(null)} onSaved={setSettings} />}
+      {open === "history" && <HistoryDialog onClose={() => setOpen(null)} />}
+      {open === "team" && <TeamDialog me={me} onClose={() => setOpen(null)} />}
     </>
   );
 }
