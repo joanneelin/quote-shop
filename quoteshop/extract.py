@@ -10,6 +10,8 @@ import anthropic
 from pydantic import ValidationError
 
 from quoteshop import config
+from quoteshop.errors import ExtractionError
+from quoteshop.gemini import extract_gemini
 from quoteshop.schema import PartSpec
 from quoteshop.settings_store import DEFAULT_SETTINGS
 
@@ -24,10 +26,6 @@ MAX_TOKENS = 16000
 # Re-run on another model if the requested one declines for policy reasons.
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 USER_INSTRUCTION = "Extract the part spec from this drawing."
-
-
-class ExtractionError(Exception):
-    """A failure the UI can show to the user as-is."""
 
 
 def mime_for_filename(filename: str) -> str:
@@ -67,7 +65,7 @@ def extract(
 ) -> PartSpec:
     """Extract a PartSpec from a drawing.
 
-    In mock mode (QUOTESHOP_MOCK=1 or no ANTHROPIC_API_KEY) this returns the
+    In mock mode (QUOTESHOP_MOCK=1 or no API key) this returns the
     sample bracket spec without calling the API.
     """
     mime = normalize_mime(mime_type)
@@ -76,8 +74,11 @@ def extract(
     if config.is_mock():
         return load_mock_spec()
 
-    client = client or anthropic.Anthropic()
     keys = material_keys or list(DEFAULT_SETTINGS["materials"])
+    if client is None and config.provider() == "gemini":
+        return extract_gemini(file_bytes, mime, system_prompt(keys), USER_INSTRUCTION)
+
+    client = client or anthropic.Anthropic()
     messages: list[dict] = [
         {"role": "user", "content": [file_block(file_bytes, mime), {"type": "text", "text": USER_INSTRUCTION}]}
     ]

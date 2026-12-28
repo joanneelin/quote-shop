@@ -20,14 +20,19 @@ pip install -r requirements.txt
 QUOTESHOP_MOCK=1 streamlit run app.py
 ```
 
-**With an API key.** Real extraction with `claude-sonnet-5-5`:
+**With an API key.** Real extraction:
 
 ```bash
-cp .env.example .env    # set ANTHROPIC_API_KEY=sk-ant-... and QUOTESHOP_MOCK=0
+cp .env.example .env    # set one key, and QUOTESHOP_MOCK=0
 streamlit run app.py
 ```
 
-Get a key at [console.anthropic.com](https://console.anthropic.com). API use is prepaid and separate from a Claude.ai subscription, and each drawing costs a few cents.
+| Key | Model | Cost |
+|---|---|---|
+| `GEMINI_API_KEY` ([aistudio.google.com](https://aistudio.google.com/apikey)) | `gemini-3.5-flash-lite` | Free tier with usage limits. **Google may use free-tier uploads to improve its products, so don't upload confidential drawings.** |
+| `ANTHROPIC_API_KEY` ([console.anthropic.com](https://console.anthropic.com)) | `claude-sonnet-5-5` | Prepaid, a few cents per drawing |
+
+If both are set, Anthropic is used.
 
 **Using the app**
 
@@ -38,7 +43,7 @@ Get a key at [console.anthropic.com](https://console.anthropic.com). API use is 
 
 The sidebar holds the shop settings: hourly rate, markup, setup time, minimum order, lead time and the materials table. Prices use whatever is on screen, and **Save settings** writes `settings.json`. That file is created from placeholder defaults on first run and is gitignored. **Replace the defaults with your shop's real numbers.** Feature times, tolerance tiers, finish adders and quantity breaks are edited directly in `settings.json`.
 
-**Tests:** `pytest` (132 tests: pricing, schema, mock and simulated-API extraction, quote PDF and email, and the Streamlit UI driven headlessly).
+**Tests:** `pytest` (154 tests: pricing, schema, mock and simulated-API extraction (Anthropic and Gemini), quote PDF and email, and the Streamlit UI driven headlessly).
 
 ## How the pricing works
 
@@ -67,19 +72,21 @@ total      = max(unit_price × Q, minimum_order)
 
 ## How extraction works
 
-`quoteshop/extract.py` sends the drawing to `claude-sonnet-5-5` in one request. It uses **structured outputs**: `output_config.format` is set to the `PartSpec` JSON schema, so the reply is always JSON in that shape. The system prompt is in `prompts/extract_system.md`, and the shop's material keys are filled into it.
+With an Anthropic key, `quoteshop/extract.py` sends the drawing to `claude-sonnet-5-5` in one request. With only a Gemini key, `quoteshop/gemini.py` does the same with `gemini-3.5-flash-lite`, and switches to `gemini-3.1-flash-lite` if that is overloaded or slow. Both use the same prompt, schema, validation and retry. The Anthropic path uses **structured outputs**: `output_config.format` is set to the `PartSpec` JSON schema, so the reply is always JSON in that shape. The system prompt is in `prompts/extract_system.md`, and the shop's material keys are filled into it.
 
 - **Validation and retry:** the reply is checked with Pydantic. If it fails, or the reply was cut off, the error goes back to the model for one more try. If that also fails, the UI shows a clear error and you can enter the specs by hand.
-- **Refusals:** server-side fallback (`fallbacks: "default"`) passes a declined request to another model.
+- **Refusals (Anthropic):** server-side fallback (`fallbacks: "default"`) passes a declined request to another model.
 - **Privacy:** uploads stay in memory and are never logged or saved. Only the reviewed spec and the quote are stored.
 
-**Accuracy on the samples.** Run `python fixtures/check_real_extraction.py`. It needs an API key and costs a few cents. It extracts the three sample drawings and checks material, units, stock size and quantity against the expected specs.
+**Accuracy on the samples.** Run `python fixtures/check_real_extraction.py`. It needs an API key. It extracts the three sample drawings and checks material, units, stock size and quantity against the expected specs.
 
 | Sample | Required fields | Other field differences |
 |---|---|---|
-| bracket | _not run yet_ | |
-| spacer | _not run yet_ | |
-| plate | _not run yet_ | |
+| bracket | Correct | Counted 5 chamfers/fillets instead of 4 |
+| spacer | Correct | None |
+| plate | Correct | Chamfer count varied between runs |
+
+Results are for `gemini-3.5-flash-lite`, two runs on 2026-12-27. Differences in capitalization are left out. The Anthropic path hasn't been run on live drawings yet.
 
 ## Sample drawings
 
@@ -99,13 +106,13 @@ To regenerate them, run `python fixtures/make_sample_drawings.py`. The output is
 2. Go to [share.streamlit.io](https://share.streamlit.io), click **Create app**, and choose the repo, branch `main` and main file `app.py`.
 3. Under **Advanced settings**, pick **Python 3.11** and paste into **Secrets**:
    ```toml
-   ANTHROPIC_API_KEY = "sk-ant-..."
+   GEMINI_API_KEY = "..."    # or ANTHROPIC_API_KEY
    ```
    The app copies this secret into the environment at startup. To demo without a key, leave the secret out: with no key the app runs in mock mode.
 4. Click **Deploy**.
 
 **Before sharing the link:**
-- **Restrict who can open it.** There's no login, so anyone who can open the app can spend your API credits. In the app's sharing settings on Streamlit Cloud, make it private and invite only the people who should use it.
+- **Restrict who can open it.** There's no login, so anyone who can open the app can use up your API credits or free quota. In the app's sharing settings on Streamlit Cloud, make it private and invite only the people who should use it.
 - **Saved files don't last.** Community Cloud storage is wiped on restarts and redeploys, so `settings.json` and `quotes/` reset there. Download the PDFs you send, and put your real rates in `quoteshop/settings_store.py` (`DEFAULT_SETTINGS`) so they survive. Lasting storage would need a database, which is out of scope for the MVP.
 - **Spend limit (optional):** set a monthly limit in the Anthropic Console under **Settings → Limits**.
 
@@ -113,7 +120,7 @@ To regenerate them, run `python fixtures/make_sample_drawings.py`. The output is
 
 - **One part per drawing.** No assemblies, multi-sheet RFQ packages or STEP/CAD files.
 - **Simple pricing model.** It's an estimate from the stock envelope, a fixed removal fraction and per-feature minutes. It doesn't model setups per operation, fixturing, 5-axis work, outside processing beyond flat finish adders, or material minimums. Treat the output as a draft for an estimator to check.
-- **Real extraction is untested on live drawings.** The API path is tested against a simulated API, but the accuracy check on the samples hasn't been run yet (see above).
+- **Accuracy is only checked on the three samples.** They are clean, computer-made drawings. Real shop drawings and scans will be harder, so check every field, especially feature counts.
 - **No preview for PDF uploads.** The app shows the filename and size, not a picture of the first page.
 - **No accounts and no shared storage.** Settings and quotes are local files, and the app has no login, so anyone who can open it can use it.
 - **Some settings are file-only.** Feature times, tolerance tiers, finish adders and quantity breaks are edited in `settings.json`, not the UI.
@@ -133,7 +140,9 @@ app.py                      Streamlit UI (upload -> review -> price -> quote)
 quoteshop/
   config.py                 model name, paths, mock-mode switch
   schema.py                 Pydantic models: PartSpec, ShopSettings, CostBreakdown, Quote, ...
-  extract.py                drawing -> PartSpec (Anthropic API or mock)
+  extract.py                drawing -> PartSpec (Anthropic API, Gemini or mock)
+  gemini.py                 Gemini backend
+  errors.py                 shared error type
   pricing.py                pure pricing functions + display rounding
   quote_pdf.py              quote PDF and email text
   quote_store.py            quote numbering and saving to quotes/

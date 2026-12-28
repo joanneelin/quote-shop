@@ -1,6 +1,7 @@
 """Run real extraction on the sample drawings and compare with the expected specs.
 
-Needs ANTHROPIC_API_KEY and makes one or two paid API calls per drawing.
+Needs ANTHROPIC_API_KEY (paid) or GEMINI_API_KEY (has a free tier) and makes
+one or two API calls per drawing.
 
 Run:  python fixtures/check_real_extraction.py
 
@@ -52,7 +53,7 @@ def compare(expected: PartSpec, actual: PartSpec) -> tuple[list[str], list[str]]
 
 def main() -> int:
     if config.is_mock():
-        print("Mock mode is on (QUOTESHOP_MOCK=1 or no ANTHROPIC_API_KEY). Set a key in .env to run this.")
+        print("Mock mode is on (QUOTESHOP_MOCK=1 or no API key). Set a key in .env to run this.")
         return 2
 
     failed = False

@@ -4,6 +4,12 @@ from quoteshop.schema import Features, PartSpec
 from quoteshop.settings_store import default_settings
 
 
+@pytest.fixture(autouse=True)
+def no_real_gemini(monkeypatch):
+    """A key in the developer's .env must never lead to real calls from tests."""
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+
+
 @pytest.fixture
 def settings():
     return default_settings()

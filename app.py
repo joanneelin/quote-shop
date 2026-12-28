@@ -19,8 +19,9 @@ st.set_page_config(page_title="QuoteShop", page_icon="🛠️", layout="wide")
 
 # On Streamlit Community Cloud the key lives in secrets; expose it to the SDK.
 try:
-    if "ANTHROPIC_API_KEY" in st.secrets and not os.getenv("ANTHROPIC_API_KEY"):
-        os.environ["ANTHROPIC_API_KEY"] = st.secrets["ANTHROPIC_API_KEY"]
+    for _key in ("ANTHROPIC_API_KEY", "GEMINI_API_KEY"):
+        if _key in st.secrets and not os.getenv(_key):
+            os.environ[_key] = st.secrets[_key]
 except FileNotFoundError:
     pass  # no secrets file locally; .env is used instead
 
@@ -455,6 +456,11 @@ def main() -> None:
     st.caption("Upload a drawing, check the specs, get a draft quote.")
     if config.is_mock():
         st.info("**Mock mode.** No API call is made; extraction always returns the sample bracket spec.")
+    elif config.provider() == "gemini":
+        st.info(
+            "**Reading drawings with Google Gemini.** On the free tier, Google may use uploads to improve "
+            "its products, so don't upload confidential drawings."
+        )
 
     source = upload_step()
     if source is None:
