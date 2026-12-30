@@ -49,14 +49,7 @@ button.link { border: 0; padding: 0 4px; text-decoration: underline; }
 .brand { font-size: 20px; font-weight: 700; }
 .brand .shop { margin-left: 12px; font-size: 16px; font-weight: 400; }
 
-.account { display: flex; flex-direction: column; gap: 18px; width: min(420px, 100% - 32px); margin: 0 auto; padding: 64px 0; }
-.account form { display: flex; flex-direction: column; gap: 16px; }
-.account .button-row { display: flex; flex-wrap: wrap; gap: 4px 16px; }
-.option { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
-.option input { width: 20px; height: 20px; margin: 2px 0 0; padding: 0; accent-color: var(--accent); flex: none; }
 .stack { display: flex; flex-direction: column; gap: 18px; }
-.people { display: flex; flex-direction: column; padding: 0; list-style: none; }
-.people li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 60px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .history { min-width: 640px; }
 .history th, .history td { white-space: nowrap; }
 .history .wrap { white-space: normal; text-align: left; }
@@ -142,3 +135,7 @@ dialog form, .materials { display: flex; flex-direction: column; gap: 18px; }
   .price tbody th, .price tbody td { font-size: 15px; }
 }
 @media (prefers-reduced-motion: no-preference) { button, .button { transition: background-color 0.12s; } }
+
+.setup { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; width: 100%; margin-top: 16px; padding-top: 24px; border-top: 1px solid var(--line); }
+.setup > div { flex: 1 1 320px; }
+.setup p { margin-top: 6px; font-size: 16px; }

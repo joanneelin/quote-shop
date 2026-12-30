@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { downloadPdf, money, send, type Price, type Settings, type Spec } from "@/lib/api";
+import { downloadPdf, entered, money, send, type PastQuote, type Price, type Settings, type Spec } from "@/lib/api";
+import { addQuote, nextQuote } from "@/lib/storage";
 import { Field } from "./fields";
 
 type Priced = { missing: string[]; price: Price | null };
@@ -12,7 +13,7 @@ export default function PricePanel({ spec, settings }: { spec: Spec; settings: S
   const [error, setError] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [quote, setQuote] = useState<{ number: string; email: string } | null>(null);
+  const [quote, setQuote] = useState<{ saved: PastQuote; email: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
   const inputs = useRef(0);
@@ -24,7 +25,7 @@ export default function PricePanel({ spec, settings }: { spec: Spec; settings: S
     setQuote(null);
     const abort = new AbortController();
     const timer = setTimeout(() => {
-      send<Priced>("POST", "/api/price", { spec }, abort.signal)
+      send<Priced>("/api/price", { spec, settings: entered(settings) }, abort.signal)
         .then((r) => { setResult(r); setError(""); setStale(false); })
         .catch((e: Error) => { if (!abort.signal.aborted) { setResult(null); setError(e.message); } });
     }, 250);
@@ -40,7 +41,10 @@ export default function PricePanel({ spec, settings }: { spec: Spec; settings: S
     setSaving(true);
     setError("");
     try {
-      const q = await send<{ number: string; email: string }>("POST", "/api/quotes", { spec, customer_name: name, customer_email: email });
+      const q = await send<{ saved: PastQuote; email: string }>("/api/quotes", {
+        spec, settings: entered(settings), customer_name: name, customer_email: email, ...nextQuote(),
+      });
+      addQuote(q.saved);
       if (mine === inputs.current) { setQuote(q); setCopied(false); }
     } catch (e) {
       setError((e as Error).message);
@@ -103,8 +107,8 @@ export default function PricePanel({ spec, settings }: { spec: Spec; settings: S
           )}
           {quote ? (
             <div className="done" role="status">
-              <h3>Quote {quote.number} is ready</h3>
-              <button type="button" className="primary" onClick={() => downloadPdf(quote.number).catch((e: Error) => setError(e.message))}>Download PDF</button>
+              <h3>Quote {quote.saved.number} is ready</h3>
+              <button type="button" className="primary" onClick={() => downloadPdf(quote.saved).catch((e: Error) => setError(e.message))}>Download PDF</button>
               <Field label="Email to send with it">{(id) => <textarea id={id} rows={9} readOnly value={quote.email} />}</Field>
               <button type="button" onClick={() => navigator.clipboard.writeText(quote.email).then(() => setCopied(true), () => setCopied(false))}>
                 {copied ? "Copied" : "Copy email"}

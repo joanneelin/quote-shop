@@ -1,19 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { call, upload, type Settings, type Spec } from "@/lib/api";
+import { entered, send, upload, type Settings, type Spec } from "@/lib/api";
+import { openShop, saveShop } from "@/lib/storage";
 import HistoryDialog from "./HistoryDialog";
 import PricePanel from "./PricePanel";
 import SettingsDialog from "./SettingsDialog";
 import SpecForm from "./SpecForm";
-import TeamDialog from "./TeamDialog";
 
 type Drawing = { name: string; url: string; pdf: boolean };
 type Extracted = { spec: Spec; mock: boolean };
 
-export default function QuoteApp({ me, onLogOut }: { me: { id: string; owner: boolean }; onLogOut: () => void }) {
+export default function QuoteApp() {
   const [settings, setSettings] = useState<Settings | null>(null);
-  const [open, setOpen] = useState<"settings" | "team" | "history" | null>(null);
+  const [open, setOpen] = useState<"settings" | "history" | null>(null);
   const [drawing, setDrawing] = useState<Drawing | null>(null);
   const [spec, setSpec] = useState<Spec | null>(null);
   const [mock, setMock] = useState(false);
@@ -25,7 +25,8 @@ export default function QuoteApp({ me, onLogOut }: { me: { id: string; owner: bo
   const run = useRef(0);
 
   const loadSettings = useCallback(() => {
-    call<Settings>("/api/settings")
+    openShop()
+      .then((shop) => send<Settings>("/api/settings", shop))
       .then((s) => {
         setSettings(s);
         setError("");
@@ -44,7 +45,7 @@ export default function QuoteApp({ me, onLogOut }: { me: { id: string; owner: bo
     setSpec(null);
     setDrawing({ name: file.name, url: URL.createObjectURL(file), pdf: /\.pdf$/i.test(file.name) });
     try {
-      const out = await upload<Extracted>("/api/extract", file);
+      const out = await upload<Extracted>("/api/extract", file, settings ? entered(settings) : undefined);
       if (mine !== run.current) return;
       setSpec(out.spec);
       setMock(out.mock);
@@ -86,8 +87,6 @@ export default function QuoteApp({ me, onLogOut }: { me: { id: string; owner: bo
         <div className="actions">
           <button type="button" className="on-bar" disabled={!settings} onClick={() => setOpen("settings")}>Shop settings</button>
           <button type="button" className="on-bar" onClick={() => setOpen("history")}>Past quotes</button>
-          <button type="button" className="on-bar" onClick={() => setOpen("team")}>Team</button>
-          <button type="button" className="on-bar" onClick={onLogOut}>Log out</button>
           {drawing && <button type="button" className="on-bar solid" onClick={startOver}>New quote</button>}
         </div>
       </header>
@@ -125,6 +124,15 @@ export default function QuoteApp({ me, onLogOut }: { me: { id: string; owner: bo
             <span className="muted">or drop it here</span>
           </div>
           <button type="button" className="link" onClick={useSample}>Try it with a sample bracket</button>
+          {settings && !settings.values.shop_name && (
+            <div className="setup">
+              <div>
+                <h2>Set up your shop</h2>
+                <p className="muted">Add your shop name, rates and materials so quotes use your numbers. You can do this later.</p>
+              </div>
+              <button type="button" onClick={() => setOpen("settings")}>Set up shop</button>
+            </div>
+          )}
         </main>
       ) : (
         <main className="workspace">
@@ -156,9 +164,8 @@ export default function QuoteApp({ me, onLogOut }: { me: { id: string; owner: bo
         </main>
       )}
 
-      {open === "settings" && settings && <SettingsDialog settings={settings} onClose={() => setOpen(null)} onSaved={setSettings} />}
+      {open === "settings" && settings && <SettingsDialog settings={settings} onClose={() => setOpen(null)} onSaved={(s) => { saveShop(entered(s)); setSettings(s); }} />}
       {open === "history" && <HistoryDialog onClose={() => setOpen(null)} />}
-      {open === "team" && <TeamDialog me={me} onClose={() => setOpen(null)} />}
     </>
   );
 }

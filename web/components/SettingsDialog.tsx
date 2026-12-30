@@ -51,7 +51,7 @@ export default function SettingsDialog({ settings, onClose, onSaved }: {
     setSaving(true);
     try {
       const filled = rows.filter((r) => r.label.trim() || COLUMNS.some(([k]) => r[k] !== null)).map(({ id: _id, ...r }) => r);
-      onSaved(await send<Settings>("PUT", "/api/settings", { ...values, materials: filled }));
+      onSaved(await send<Settings>("/api/settings", { ...values, materials: filled }));
       applyTheme(theme);
       dialog.current?.close();
     } catch (e) {
@@ -64,7 +64,7 @@ export default function SettingsDialog({ settings, onClose, onSaved }: {
     <dialog ref={dialog} aria-labelledby="settings-title" onClose={() => { if (!saving) applyTheme(before); onClose(); }}>
       <form onSubmit={(e) => { e.preventDefault(); save(); }}>
         <h2 id="settings-title">Shop settings</h2>
-        <p className="muted">Anything left blank uses the gray example value.</p>
+        <p className="muted">Anything left blank uses the gray example value. Your settings are saved in this browser, on this device.</p>
         <fieldset className="themes">
           <legend>Appearance</legend>
           {(["system", "light", "dark"] as const).map((t) => (

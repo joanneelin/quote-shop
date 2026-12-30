@@ -1,5 +1,3 @@
-import { supabase } from "./supabase";
-
 export const FEATURES = {
   holes: "Plain holes",
   threaded_holes: "Threaded holes",
@@ -62,20 +60,20 @@ export type Settings = {
   using_examples: string[];
 };
 
-export type PastQuote = { number: string; date: string; customer: string; part: string; quantity: number; total: number };
+/** What someone typed into Shop settings. Blank values fall back to the examples. */
+export type Entered = SettingValues & { materials: MaterialRow[] };
+export const entered = (s: Settings): Entered => ({ ...s.values, materials: s.materials });
 
-async function withLogin(init: RequestInit = {}): Promise<RequestInit> {
-  const { data } = await supabase.auth.getSession(); // refreshes an expiring token
-  const headers = new Headers(init.headers);
-  if (data.session) headers.set("Authorization", `Bearer ${data.session.access_token}`);
-  return { ...init, headers };
-}
+/** `quote` is the full record the PDF is made from. The browser stores it without looking inside. */
+export type PastQuote = {
+  number: string; date: string; customer: string; part: string; quantity: number; total: number; quote: unknown;
+};
 
 export async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const unreachable = "The quoting service isn't responding. Check that it's running, then try again.";
   let res: Response;
   try {
-    res = await fetch(path, await withLogin(init));
+    res = await fetch(path, init);
   } catch (e) {
     if (e instanceof DOMException && e.name === "AbortError") throw e;
     throw new Error(unreachable);
@@ -87,18 +85,21 @@ export async function call<T>(path: string, init?: RequestInit): Promise<T> {
   throw new Error(unreachable);
 }
 
-export const send = <T,>(method: "POST" | "PUT", path: string, body: unknown, signal?: AbortSignal) =>
-  call<T>(path, { method, signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+export const send = <T,>(path: string, body: unknown, signal?: AbortSignal) =>
+  call<T>(path, { method: "POST", signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
-export function upload<T>(path: string, file: File) {
+export function upload<T>(path: string, file: File, settings?: Entered) {
   const form = new FormData();
   form.append("file", file);
+  if (settings) form.append("settings", JSON.stringify(settings));
   return call<T>(path, { method: "POST", body: form });
 }
 
-export async function downloadPdf(number: string) {
-  const res = await fetch(`/api/quotes/${number}/pdf`, await withLogin());
-  if (!res.ok) throw new Error("The PDF couldn't be downloaded. Try again.");
+export async function downloadPdf({ number, quote }: PastQuote) {
+  const res = await fetch("/api/quotes/pdf", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(quote),
+  }).catch(() => null);
+  if (!res?.ok) throw new Error("The PDF couldn't be downloaded. Try again.");
   const url = URL.createObjectURL(await res.blob());
   const a = document.createElement("a");
   a.href = url;

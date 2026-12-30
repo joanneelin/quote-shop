@@ -1,13 +1,13 @@
 """HTTP API for the web app. Thin wrappers: all the logic lives in the other modules.
 
-Every request that reads or changes shop data carries the user's Supabase login token,
-which is passed on to the database. See shop_db.py.
+There are no accounts and nothing is stored here. Each person's shop settings and past
+quotes live in their own browser, which sends along whatever a request needs.
 """
 
 from datetime import date
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Header, HTTPException, UploadFile
+from fastapi import FastAPI, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field, ValidationError
 
@@ -20,18 +20,23 @@ from quoteshop.quote_pdf import build_quote_pdf, quote_email
 from quoteshop.quote_store import build_quote
 from quoteshop.review import breakdown_steps, seed_values
 from quoteshop.schema import PartSpec, Quote, ShopSettings
-from quoteshop.settings_store import DEFAULT_SETTINGS, PLACEHOLDER_FIELDS, default_settings, load_settings, parse_settings
-from quoteshop.shop_db import DbError, DuplicateQuote, ShopDb
+from quoteshop.settings_store import PLACEHOLDER_FIELDS, default_settings, load_settings
 
 MAX_UPLOAD = 4 * 1024 * 1024  # Vercel rejects request bodies over 4.5 MB
+MAX_JSON = 256 * 1024
 FIELD_NAMES = {"material_key": "Material", "stock_x": "Length", "stock_y": "Width", "stock_z": "Height"}
 
 app = FastAPI(title="QuoteShop API")
 
 
-@app.exception_handler(DbError)
-async def db_error(_request, exc: DbError):
-    return JSONResponse({"detail": str(exc)}, status_code=exc.status)
+@app.middleware("http")
+async def limit_json(request: Request, call_next):
+    """Anyone can call this, so don't let a huge request tie it up. Uploads have their own limit."""
+    if request.headers.get("content-type", "").startswith("application/json"):
+        size = request.headers.get("content-length", "")
+        if not size.isdigit() or int(size) > MAX_JSON:
+            return JSONResponse({"detail": "That's too much data for one request."}, status_code=413)
+    return await call_next(request)
 
 
 @app.exception_handler(ExtractionError)
@@ -53,35 +58,31 @@ class SettingsIn(BaseModel):
 
 class PriceIn(BaseModel):
     spec: PartSpec
+    settings: SettingsIn = SettingsIn()
 
 
 class QuoteIn(PriceIn):
+    number: str = Field(pattern=r"^Q-\d{8}-\d{3,6}$")
+    today: date  # the shop's own date; the server may be in another time zone
     customer_name: str = ""
     customer_email: str = ""
 
 
-def get_db(authorization: Annotated[str | None, Header()] = None) -> ShopDb:
-    scheme, _, token = (authorization or "").partition(" ")
-    if scheme.lower() != "bearer" or not token:
-        raise HTTPException(401, "Log in to continue.")
-    return ShopDb(token)
+def _shop(body: SettingsIn) -> ShopSettings:
+    """The full settings: what the shop entered, with example values for the rest."""
+    materials, problems = rows_to_materials(body.materials)
+    if problems:
+        raise HTTPException(422, " ".join(problems))
+    entered = body.model_dump(exclude={"materials"})
+    entered = {f: (v.strip() or None) if isinstance(v, str) else v for f, v in entered.items()}
+    entered["materials"] = materials or None
+    custom = {f: v for f, v in entered.items() if v is not None}
+    return default_settings().model_copy(update=custom | {"customized": [f for f in PLACEHOLDER_FIELDS if f in custom]})
 
 
-Db = Annotated[ShopDb, Depends(get_db)]
-
-
-def get_settings_for_shop(db: Db) -> ShopSettings:
-    """Also what proves the login is real: the database rejects a bad token."""
-    data = db.settings()
-    if data is None:
-        raise HTTPException(403, "Create or join a shop first.")
-    try:
-        return parse_settings(DEFAULT_SETTINGS | data)
-    except ValidationError:
-        raise HTTPException(500, "This shop's settings couldn't be read.") from None
-
-
-Shop = Annotated[ShopSettings, Depends(get_settings_for_shop)]
+def _entered(out: dict) -> dict:
+    """The part of _settings_out that a browser saves and sends back as SettingsIn."""
+    return out["values"] | {"materials": out["materials"]}
 
 
 def _settings_out(s: ShopSettings) -> dict:
@@ -104,30 +105,14 @@ def _read(upload: UploadFile) -> bytes:
     return data
 
 
-@app.get("/api/settings")
-def get_settings(shop: Shop):
-    return _settings_out(shop)
-
-
-@app.put("/api/settings")
-def put_settings(body: SettingsIn, shop: Shop, db: Db):
-    materials, problems = rows_to_materials(body.materials)
-    if problems:
-        raise HTTPException(422, " ".join(problems))
-    entered = body.model_dump(exclude={"materials"})
-    entered = {f: (v.strip() or None) if isinstance(v, str) else v for f, v in entered.items()}
-    entered["materials"] = materials or None
-    defaults = default_settings()
-    new = shop.model_copy(
-        update={f: getattr(defaults, f) if v is None else v for f, v in entered.items()}
-        | {"customized": [f for f in PLACEHOLDER_FIELDS if entered[f] is not None]}
-    )
-    db.save_settings(new.model_dump(mode="json", exclude={"theme"}))
-    return _settings_out(new)
+@app.post("/api/settings")
+def check_settings(body: SettingsIn):
+    """Check what was entered and fill in the examples. The browser does the saving."""
+    return _settings_out(_shop(body))
 
 
 @app.post("/api/materials/import")
-def import_materials(file: UploadFile, _shop: Shop):
+def import_materials(file: UploadFile):
     materials, problems = read_materials_file(file.filename or "", _read(file))
     return {"materials": materials_to_rows(materials), "problems": problems}
 
@@ -144,15 +129,19 @@ def sample_drawing():
 
 
 @app.post("/api/extract")
-def extract_drawing(file: UploadFile, shop: Shop):
+def extract_drawing(file: UploadFile, settings: Annotated[str, Form(max_length=MAX_JSON)] = "{}"):
+    try:
+        shop = _shop(SettingsIn.model_validate_json(settings))
+    except ValidationError:
+        raise HTTPException(422, "Your shop settings couldn't be read. Open Shop settings and save them again.") from None
     mime = mime_for_filename(file.filename or "")
     spec = seed_values(extract(_read(file), mime, material_keys=list(shop.materials)))
     return {"spec": spec, "mock": config.is_mock()}
 
 
 @app.post("/api/price")
-def price(body: PriceIn, shop: Shop):
-    result = price_part(body.spec, shop)
+def price(body: PriceIn):
+    result = price_part(body.spec, _shop(body.settings))
     if not result.ok:
         return {"missing": [FIELD_NAMES.get(f, f) for f in result.missing], "price": None}
     b = result.breakdown
@@ -171,43 +160,30 @@ def price(body: PriceIn, shop: Shop):
     }
 
 
+def _summary(q: Quote) -> dict:
+    """What the browser keeps: the quote itself, plus the columns its history list shows."""
+    lines = {r.quantity: float(r.total) for r in price_rows(q.breakdown)}
+    qty = q.spec.quantity if q.spec.quantity in lines else min(lines)
+    return {
+        "number": q.quote_number, "date": q.quote_date, "customer": q.customer_name,
+        "part": q.spec.part_name or q.spec.part_number or "Unnamed part", "quantity": qty, "total": lines[qty],
+        "quote": q.model_dump(mode="json"),
+    }
+
+
 @app.post("/api/quotes", status_code=201)
-def new_quote(body: QuoteIn, shop: Shop, db: Db):
+def new_quote(body: QuoteIn):
+    shop = _shop(body.settings)
     result = price_part(body.spec, shop)
     if not result.ok or not body.spec.quantity:
         raise HTTPException(422, "Fill in the missing specs before creating a quote.")
-    today = date.today()
-    for _ in range(5):  # a coworker may take the same number first
-        number = db.next_quote_number(today)
-        quote = build_quote(number, today, body.spec, shop, result.breakdown, body.customer_name, body.customer_email)
-        try:
-            db.add_quote(quote)
-        except DuplicateQuote:
-            continue
-        return {"number": number, "email": quote_email(quote)}
-    raise HTTPException(409, "Someone else is creating quotes right now. Try again.")
+    quote = build_quote(body.number, body.today, body.spec, shop, result.breakdown, body.customer_name, body.customer_email)
+    return {"saved": _summary(quote), "email": quote_email(quote)}
 
 
-@app.get("/api/quotes")
-def list_quotes(db: Db):
-    out = []
-    for q in db.quotes():
-        lines = {r.quantity: float(r.total) for r in price_rows(q.breakdown)}
-        qty = q.spec.quantity if q.spec.quantity in lines else min(lines)
-        out.append({
-            "number": q.quote_number, "date": q.quote_date, "customer": q.customer_name,
-            "part": q.spec.part_name or q.spec.part_number or "Unnamed part", "quantity": qty, "total": lines[qty],
-        })
-    return out
-
-
-@app.get("/api/quotes/{number}/pdf")
-def quote_pdf(number: str, db: Db):
-    quote = db.quote(number)
-    if quote is None:
-        raise HTTPException(404, "Quote not found.")
-    headers = {"Content-Disposition": f'attachment; filename="{quote.quote_number}.pdf"'}
-    return Response(build_quote_pdf(quote), media_type="application/pdf", headers=headers)
+@app.post("/api/quotes/pdf")
+def quote_pdf(quote: Quote):
+    return Response(build_quote_pdf(quote), media_type="application/pdf")
 
 
 def _local_quotes() -> list[Quote]:
@@ -220,25 +196,9 @@ def _local_quotes() -> list[Quote]:
     return quotes
 
 
-@app.get("/api/local-data")
-def local_data(_db: Db):
-    """What the single-shop version saved on this computer, if it can be brought in."""
+@app.get("/api/start")
+def start():
+    """What a new browser begins with. On the owner's computer, that's what the Streamlit app saved."""
     if not config.import_local() or not config.SETTINGS_PATH.exists():
-        return {"materials": 0, "quotes": 0}
-    settings = load_settings()
-    return {"materials": len(settings.materials) if "materials" in settings.customized else 0, "quotes": len(_local_quotes())}
-
-
-@app.post("/api/local-data")
-def import_local_data(shop: Shop, db: Db):
-    if not config.import_local() or not config.SETTINGS_PATH.exists():
-        raise HTTPException(404, "There's nothing to bring in.")
-    local = load_settings()
-    custom = [f for f in PLACEHOLDER_FIELDS if f in local.customized or f == "shop_name"]
-    db.save_settings(local.model_copy(update={"shop_name": shop.shop_name, "customized": custom}).model_dump(mode="json", exclude={"theme"}))
-    for quote in _local_quotes():
-        try:
-            db.add_quote(quote)
-        except DuplicateQuote:
-            continue
-    return {"ok": True}
+        return {"settings": SettingsIn(), "quotes": []}
+    return {"settings": _entered(_settings_out(load_settings())), "quotes": [_summary(q) for q in _local_quotes()]}
