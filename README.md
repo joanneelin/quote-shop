@@ -166,9 +166,13 @@ shop settings.
 ```
 
 There are no accounts. Shop settings and past quotes are saved in each visitor's own browser
-(`web/lib/storage.ts`), and the API stores nothing. `dev.sh` starts new browsers with this computer's
+(`web/lib/storage.ts`), and the API stores only today's upload counts. `dev.sh` starts new browsers with this computer's
 `settings.json` and `quotes/`. A version with logins, shared shops and invites (Supabase) is on the
 `web-app` branch.
 
-Before putting it online: use a paid AI key, and limit how many drawings each visitor can upload,
-since anyone with the link can use it.
+Anyone with the link can use it, so `quoteshop/limits.py` caps how many drawings are read each day:
+20 per visitor (by internet address) and 200 in total. Change them in `.env`.
+
+Before putting it online: use a paid AI key with a spending limit, set `QUOTESHOP_TRUSTED_PROXIES` to
+match the host (until then all visitors share one count), and keep the API reachable only through the web app. The counts are in a local file, so
+on a host without lasting storage, such as Vercel, move them to a database first.

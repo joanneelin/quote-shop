@@ -14,6 +14,7 @@ GEMINI_BACKUP_MODEL = "gemini-3.1-flash-lite"  # used when the main one is overl
 
 SETTINGS_PATH = ROOT / "settings.json"
 QUOTES_DIR = ROOT / "quotes"
+USAGE_PATH = ROOT / "usage.db"
 FIXTURES_DIR = ROOT / "fixtures"
 PROMPTS_DIR = ROOT / "prompts"
 
@@ -23,6 +24,16 @@ MM_PER_IN = 25.4
 def import_local() -> bool:
     """Start new browsers with this computer's settings.json and quotes/. Only dev.sh turns it on."""
     return os.getenv("QUOTESHOP_IMPORT_LOCAL") == "1"
+
+
+def daily_limits() -> tuple[int, int]:
+    """Drawings read per day: (by one visitor, by everyone together)."""
+    return int(os.getenv("QUOTESHOP_DAILY_PER_VISITOR") or 20), int(os.getenv("QUOTESHOP_DAILY_TOTAL") or 200)
+
+
+def trusted_proxies() -> int:
+    """How many of the host's proxies, in front of the web app, add to X-Forwarded-For."""
+    return max(0, int(os.getenv("QUOTESHOP_TRUSTED_PROXIES") or 0))
 
 
 def gemini_key() -> str:

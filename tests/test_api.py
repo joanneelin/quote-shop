@@ -22,6 +22,7 @@ def api(monkeypatch, tmp_path):
     monkeypatch.delenv("QUOTESHOP_IMPORT_LOCAL", raising=False)
     monkeypatch.setattr(config, "SETTINGS_PATH", tmp_path / "settings.json")
     monkeypatch.setattr(config, "QUOTES_DIR", tmp_path / "quotes")
+    monkeypatch.setattr(config, "USAGE_PATH", tmp_path / "usage.db")
     return TestClient(app)
 
 
@@ -99,7 +100,7 @@ def test_quote_and_pdf(api, spec, tmp_path):
     assert (saved["part"], saved["quantity"], saved["total"]) == ("MOUNTING BRACKET", 25, 1619.75)
     assert saved["quote"]["settings"]["shop_name"] == "Acme"
     assert api.post("/api/quotes/pdf", json=saved["quote"]).content.startswith(b"%PDF")
-    assert list(tmp_path.iterdir()) == []  # the server keeps nothing
+    assert [p.name for p in tmp_path.iterdir()] == ["usage.db"]  # the server keeps only the upload count
 
 
 def test_bad_quotes_rejected(api, spec):

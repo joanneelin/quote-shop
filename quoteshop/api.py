@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, ValidationError
 from quoteshop import config
 from quoteshop.errors import ExtractionError
 from quoteshop.extract import extract, mime_for_filename
+from quoteshop.limits import LimitReached, count_drawing, visitor
 from quoteshop.materials import TEMPLATE_CSV, materials_to_rows, read_materials_file, rows_to_materials
 from quoteshop.pricing import price_part, price_rows
 from quoteshop.quote_pdf import build_quote_pdf, quote_email
@@ -42,6 +43,11 @@ async def limit_json(request: Request, call_next):
 @app.exception_handler(ExtractionError)
 async def extraction_error(_request, exc: ExtractionError):
     return JSONResponse({"detail": str(exc)}, status_code=422)
+
+
+@app.exception_handler(LimitReached)
+async def limit_reached(_request, exc: LimitReached):
+    return JSONResponse({"detail": str(exc)}, status_code=429)
 
 
 class SettingsIn(BaseModel):
@@ -129,13 +135,15 @@ def sample_drawing():
 
 
 @app.post("/api/extract")
-def extract_drawing(file: UploadFile, settings: Annotated[str, Form(max_length=MAX_JSON)] = "{}"):
+def extract_drawing(request: Request, file: UploadFile, settings: Annotated[str, Form(max_length=MAX_JSON)] = "{}"):
     try:
         shop = _shop(SettingsIn.model_validate_json(settings))
     except ValidationError:
         raise HTTPException(422, "Your shop settings couldn't be read. Open Shop settings and save them again.") from None
     mime = mime_for_filename(file.filename or "")
-    spec = seed_values(extract(_read(file), mime, material_keys=list(shop.materials)))
+    data = _read(file)
+    count_drawing(visitor(request.headers.get("x-forwarded-for")))
+    spec = seed_values(extract(data, mime, material_keys=list(shop.materials)))
     return {"spec": spec, "mock": config.is_mock()}
 
 

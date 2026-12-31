@@ -7,6 +7,7 @@ __pycache__/
 quotes/
 .DS_Store
 settings.json
+usage.db*
 *.tmp
 node_modules/
 .next/
