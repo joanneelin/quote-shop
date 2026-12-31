@@ -8,6 +8,11 @@ type Row = MaterialRow & { id: number };
 let nextId = 0;
 const withId = (r: MaterialRow): Row => ({ ...r, id: nextId++ });
 const blank = (): Row => withId({ key: "", label: "", price_per_lb: null, density_lb_in3: null, mrr_in3_min: null });
+/** Same materials and numbers, ignoring row ids. */
+const same = (a: MaterialRow[], b: MaterialRow[]) => {
+  const plain = (rows: MaterialRow[]) => JSON.stringify(rows.map((r) => [r.label, r.price_per_lb, r.density_lb_in3, r.mrr_in3_min]));
+  return plain(a) === plain(b);
+};
 const COLUMNS = [["price_per_lb", "Price per lb ($)"], ["density_lb_in3", "Density (lb/in³)"], ["mrr_in3_min", "Removal rate (in³/min)"]] as const;
 
 export default function SettingsDialog({ settings, onClose, onSaved }: {
@@ -18,7 +23,7 @@ export default function SettingsDialog({ settings, onClose, onSaved }: {
   const [values, setValues] = useState(settings.values);
   const [before] = useState(savedTheme);
   const [theme, setTheme] = useState<Theme>(before);
-  const [rows, setRows] = useState<Row[]>(() => settings.materials.map(withId));
+  const [rows, setRows] = useState<Row[]>(() => (settings.materials.length ? settings.materials : settings.example_materials).map(withId));
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
   useEffect(() => { if (!dialog.current?.open) dialog.current?.showModal(); }, []);
@@ -51,7 +56,7 @@ export default function SettingsDialog({ settings, onClose, onSaved }: {
     setSaving(true);
     try {
       const filled = rows.filter((r) => r.label.trim() || COLUMNS.some(([k]) => r[k] !== null)).map(({ id: _id, ...r }) => r);
-      onSaved(await send<Settings>("/api/settings", { ...values, materials: filled }));
+      onSaved(await send<Settings>("/api/settings", { ...values, materials: same(filled, settings.example_materials) ? [] : filled }));
       applyTheme(theme);
       dialog.current?.close();
     } catch (e) {
@@ -84,13 +89,13 @@ export default function SettingsDialog({ settings, onClose, onSaved }: {
         </div>
         <div className="materials">
           <h3>Materials</h3>
+          <p className="muted">{rows.length === 0
+            ? "With nothing listed here, quotes use the starting list."
+            : "A list to start from. The prices are rough, so change them to what you pay."}</p>
           <div className="scroll">
             <table>
               <thead><tr><th scope="col">Material</th>{COLUMNS.map(([k, l]) => <th key={k} scope="col">{l}</th>)}<th scope="col"><span className="sr">Remove</span></th></tr></thead>
               <tbody>
-                {rows.length === 0 && settings.example_materials.map((m) => (
-                  <tr key={m.key} className="example"><td>{m.label}</td>{COLUMNS.map(([k]) => <td key={k}>{m[k]}</td>)}<td /></tr>
-                ))}
                 {rows.map((r) => (
                   <tr key={r.id}>
                     <td><input aria-label="Material name" value={r.label} onChange={(e) => edit(r.id, { label: e.target.value })} /></td>
@@ -101,7 +106,6 @@ export default function SettingsDialog({ settings, onClose, onSaved }: {
               </tbody>
             </table>
           </div>
-          {rows.length === 0 && <p className="hint">These are examples. Add your own materials to replace them.</p>}
           <div className="actions">
             <button type="button" onClick={() => setRows((rs) => [...rs, blank()])}>Add a material</button>
             <button type="button" onClick={() => picker.current?.click()}>Upload a spreadsheet</button>

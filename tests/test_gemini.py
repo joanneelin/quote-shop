@@ -29,7 +29,6 @@ def gemini_mode(monkeypatch):
     monkeypatch.setenv("QUOTESHOP_MOCK", "0")
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
-    monkeypatch.setattr(gemini.time, "sleep", lambda s: None)
 
 
 def run(*replies):
@@ -101,17 +100,18 @@ def test_declined_is_not_retried(item):
     assert len(requests) == 1
 
 
-def test_overload_switches_to_backup_model():
-    spec, requests = run(error(503), reply(GOOD_JSON))
+@pytest.mark.parametrize("problem", [error(503), error(429), httpx2.ReadTimeout("x")])
+def test_busy_slow_or_used_up_model_switches_to_backup(problem):
+    spec, requests = run(problem, reply(GOOD_JSON))
     assert spec.part_number == "BR-1001"
-    assert [config.GEMINI_MODEL in str(r.url) for r in requests] == [True, False]
-    assert config.GEMINI_BACKUP_MODEL in str(requests[1].url)
+    assert config.GEMINI_MODEL in str(requests[0].url)
+    assert config.GEMINI_BACKUP_MODELS[0] in str(requests[1].url)
 
 
-def test_slow_model_switches_to_backup_model():
-    spec, requests = run(httpx2.ReadTimeout("x"), reply(GOOD_JSON))
-    assert spec.part_number == "BR-1001"
-    assert config.GEMINI_BACKUP_MODEL in str(requests[1].url)
+def test_backup_answers_ask_for_the_size_to_be_checked():
+    sizes = {"stock_x", "stock_y", "stock_z"}
+    assert sizes <= set(run(error(429), reply(GOOD_JSON))[0].uncertain_fields)
+    assert not sizes & set(run(reply(GOOD_JSON))[0].uncertain_fields)
 
 
 @pytest.mark.parametrize(
@@ -121,7 +121,7 @@ def test_slow_model_switches_to_backup_model():
         ([error(401)], "key was rejected"),
         ([error(403)], "isn't allowed"),
         ([error(404)], "isn't available"),
-        ([error(429)], "limit"),
+        ([error(429)] * 3, "limit"),
         ([error(400, "bad pdf")], "couldn't process this file: bad pdf"),
         ([error(500)], r"(500)"),
         ([error(503)] * 3, "busy"),

@@ -4,7 +4,6 @@ Plain REST calls. File bytes stay in memory and are never logged or written.
 """
 
 import base64
-import time
 
 import httpx2
 from pydantic import ValidationError
@@ -15,7 +14,8 @@ from quoteshop.schema import PartSpec
 
 BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
 MAX_TOKENS = 16000
-OVERLOAD_WAIT_S = 2  # models often answer 503 briefly under load
+MAIN_TIMEOUT_S, BACKUP_TIMEOUT_S = 40, 25
+_SIZES = ("stock_x", "stock_y", "stock_z")
 _DECLINED = {"SAFETY", "RECITATION", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII"}
 
 
@@ -39,7 +39,7 @@ def extract_gemini(
     file_bytes: bytes, mime: str, system: str, instruction: str, client: httpx2.Client | None = None
 ) -> PartSpec:
     if client is None:
-        with httpx2.Client(timeout=30) as own:
+        with httpx2.Client() as own:
             return extract_gemini(file_bytes, mime, system, instruction, own)
 
     data = base64.standard_b64encode(file_bytes).decode("ascii")
@@ -49,7 +49,7 @@ def extract_gemini(
 
     # One retry: if the reply doesn't validate, send the error back and ask again.
     for attempt in range(2):
-        body = _call(client, system, contents)
+        body, backup = _call(client, system, contents)
         candidate = (body.get("candidates") or [{}])[0]
         finish = candidate.get("finishReason")
         if (body.get("promptFeedback") or {}).get("blockReason") or finish in _DECLINED:
@@ -58,7 +58,10 @@ def extract_gemini(
         parts = (candidate.get("content") or {}).get("parts") or []
         text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
         try:
-            return PartSpec.model_validate_json(text)
+            spec = PartSpec.model_validate_json(text)
+            if backup:  # ask the person to check the size, which backups get wrong most
+                spec.uncertain_fields += [f for f in _SIZES if f not in spec.uncertain_fields]
+            return spec
         except ValidationError as e:
             if attempt == 1:
                 raise ExtractionError(
@@ -81,7 +84,8 @@ def extract_gemini(
     raise AssertionError("unreachable")
 
 
-def _call(client: httpx2.Client, system: str, contents: list[dict]) -> dict:
+def _call(client: httpx2.Client, system: str, contents: list[dict]) -> tuple[dict, bool]:
+    """The reply, and whether a backup model wrote it."""
     payload = {
         "systemInstruction": {"parts": [{"text": system}]},
         "contents": contents,
@@ -91,28 +95,29 @@ def _call(client: httpx2.Client, system: str, contents: list[dict]) -> dict:
             "responseJsonSchema": response_schema(),
         },
     }
-    # If a model is overloaded or slow, try the backup, then the main one again.
-    for i, model in enumerate((config.GEMINI_MODEL, config.GEMINI_BACKUP_MODEL, config.GEMINI_MODEL)):
-        if i:
-            time.sleep(OVERLOAD_WAIT_S)
+    # If a model is busy, slow or out of free requests, go down the list.
+    models = (config.GEMINI_MODEL, *config.GEMINI_BACKUP_MODELS)
+    for i, model in enumerate(models):
+        payload["generationConfig"]["thinkingConfig"] = {"thinkingLevel": "medium" if i else "low"}
         try:
             r = client.post(
                 f"{BASE_URL}/{model}:generateContent",
                 headers={"x-goog-api-key": config.gemini_key()},
                 json=payload,
+                timeout=BACKUP_TIMEOUT_S if i else MAIN_TIMEOUT_S,
             )
         except httpx2.TimeoutException:
             r = None
             continue
         except httpx2.HTTPError as e:
             raise ExtractionError("Couldn't reach the AI service. Check your internet connection.") from e
-        if r.status_code != 503:
+        if r.status_code not in (429, 503):
             break
     if r is None:
         raise ExtractionError("The AI service took too long to answer. Try again.")
 
     if r.status_code == 200:
-        return r.json()
+        return r.json(), model != config.GEMINI_MODEL
     try:
         message = r.json()["error"]["message"]
     except (ValueError, KeyError, TypeError):

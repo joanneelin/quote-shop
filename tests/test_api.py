@@ -8,7 +8,8 @@ from quoteshop.api import MAX_JSON, MAX_UPLOAD, app
 from quoteshop.quote_store import create_quote
 from quoteshop.settings_store import default_settings, save_settings
 
-PDF = (config.FIXTURES_DIR / "sample_bracket.pdf").read_bytes()
+SAMPLE = (config.FIXTURES_DIR / "sample_bracket.pdf").read_bytes()
+PDF = SAMPLE + b"\n"  # any other upload: the sample itself has a saved reading
 BLANK = {"materials": []}
 
 
@@ -130,5 +131,19 @@ def test_start_is_blank_unless_on_the_owners_computer(api, spec, monkeypatch):
     monkeypatch.setenv("QUOTESHOP_IMPORT_LOCAL", "1")
     mine = api.get("/api/start").json()
     assert mine["settings"]["hourly_rate"] == 120 and mine["settings"]["shop_name"] is None
-    assert len(mine["settings"]["materials"]) == 3 and len(mine["quotes"]) == 1
+    assert len(mine["settings"]["materials"]) == 10 and len(mine["quotes"]) == 1
     assert api.post("/api/settings", json=mine["settings"]).status_code == 200
+
+
+def test_new_shops_start_with_a_full_materials_list(api):
+    out = api.post("/api/settings", json={}).json()
+    assert len(out["example_materials"]) == len(out["material_options"]) == 10
+    assert out["materials"] == [] and "Materials" in out["using_examples"]
+
+
+def test_sample_uses_its_saved_reading_and_no_ai(api, monkeypatch):
+    monkeypatch.setenv("QUOTESHOP_MOCK", "0")
+    monkeypatch.setattr("quoteshop.api.extract", lambda *a, **k: pytest.fail("called the AI"))
+    out = api.post("/api/extract", files={"file": ("sample_bracket.pdf", SAMPLE)}).json()
+    assert out["sample"] and not out["mock"] and out["spec"]["part_number"] == "BR-1001"
+    assert not config.USAGE_PATH.exists()

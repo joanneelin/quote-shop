@@ -29,7 +29,7 @@ streamlit run app.py
 
 | Key | Model | Cost |
 |---|---|---|
-| `GEMINI_API_KEY` ([aistudio.google.com](https://aistudio.google.com/apikey)) | `gemini-3.5-flash-lite` | Free tier with usage limits. **Google may use free-tier uploads to improve its products, so don't upload confidential drawings.** |
+| `GEMINI_API_KEY` ([aistudio.google.com](https://aistudio.google.com/apikey)) | `gemini-3.6-flash`, then `gemini-3.5-flash-lite` | Free tier with usage limits (20 requests a day on the first model). **Google may use free-tier uploads to improve its products, so don't upload confidential drawings.** |
 | `ANTHROPIC_API_KEY` ([console.anthropic.com](https://console.anthropic.com)) | `claude-sonnet-5-5` | Prepaid, a few cents per drawing |
 
 If both are set, Anthropic is used.
@@ -43,7 +43,7 @@ If both are set, Anthropic is used.
 
 The sidebar holds the shop settings: hourly rate, markup, setup time, minimum order, lead time, the materials table and a light/dark theme. Settings start blank with gray example values, and prices use those examples until you enter your own. Prices use whatever is on screen, and **Save settings** writes `settings.json`, which is gitignored. **Enter your shop's real numbers before sending quotes.** Type materials into the table, or upload a CSV or Excel file with name, price per lb, density (lb/in³) and removal rate (in³/min) columns; a template is in the app. Feature times, tolerance tiers, finish adders and quantity breaks are edited directly in `settings.json`.
 
-**Tests:** `pytest` (174 tests: pricing, materials import, schema, mock and simulated-API extraction (Anthropic and Gemini), quote PDF and email, and the Streamlit UI driven headlessly).
+**Tests:** `pytest` (195 tests: pricing, materials import, schema, mock and simulated-API extraction (Anthropic and Gemini), quote PDF and email, and the Streamlit UI driven headlessly).
 
 ## How the pricing works
 
@@ -72,7 +72,7 @@ total      = max(unit_price × Q, minimum_order)
 
 ## How extraction works
 
-With an Anthropic key, `quoteshop/extract.py` sends the drawing to `claude-sonnet-5-5` in one request. With only a Gemini key, `quoteshop/gemini.py` does the same with `gemini-3.5-flash-lite`, and switches to `gemini-3.1-flash-lite` if that is overloaded or slow. Both use the same prompt, schema, validation and retry. The Anthropic path uses **structured outputs**: `output_config.format` is set to the `PartSpec` JSON schema, so the reply is always JSON in that shape. The system prompt is in `prompts/extract_system.md`, and the shop's material keys are filled into it.
+With an Anthropic key, `quoteshop/extract.py` sends the drawing to `claude-sonnet-5-5` in one request. With only a Gemini key, `quoteshop/gemini.py` does the same with `gemini-3.6-flash`. If that is busy, slow or out of free requests, it switches to `gemini-3.5-flash-lite` and then `gemini-3.1-flash-lite`, and marks the size as unsure because those misread it more often. Both use the same prompt, schema, validation and retry. The Anthropic path uses **structured outputs**: `output_config.format` is set to the `PartSpec` JSON schema, so the reply is always JSON in that shape. The system prompt is in `prompts/extract_system.md`, and the shop's material keys are filled into it.
 
 - **Validation and retry:** the reply is checked with Pydantic. If it fails, or the reply was cut off, the error goes back to the model for one more try. If that also fails, the UI shows a clear error and you can enter the specs by hand.
 - **Refusals (Anthropic):** server-side fallback (`fallbacks: "default"`) passes a declined request to another model.
@@ -87,6 +87,26 @@ With an Anthropic key, `quoteshop/extract.py` sends the drawing to `claude-sonne
 | plate | Correct | Counted the corner chamfers twice in 1 of 6 runs |
 
 Results are for `gemini-3.5-flash-lite`, 2 to 6 runs each on 2026-12-30. Differences in capitalization are left out. The Anthropic path hasn't been run on live drawings yet.
+
+**Harder made-up drawings.** `python fixtures/hard_drawings.py` grades ten more: turned parts, a bolt circle, missing or unlisted values, sizes that must be added up, a phone photo and a sketch. On 2026-12-31 `gemini-3.5-flash-lite` got 17 of 19 reads fully right.
+
+**Real drawings.** Six public LIGO part drawings (D1200537, D070048, D020522, D050351, D1201414, D040007), checked by eye on 2026-12-31, one or two reads each:
+
+| Model | Overall size right |
+|---|---|
+| `gemini-3.5-flash-lite` | 3 of 6 (4 of 6 with more thinking) |
+| `gemini-3.6-flash` | 6 of 6 |
+
+**More real drawings.** Fourteen more public drawings from six sources (makeitfrommetal.com, Oak Ridge National Laboratory, LIGO, OpenPocket, RoboParty and ShapeOko), run on 2026-12-31: aluminum, steel, stainless, brass and copper, inches and millimeters, milled and turned. Two have no sizes on them, so the right answer there is a blank.
+
+| Model | Drawings read | Overall size right |
+|---|---|---|
+| `gemini-3.6-flash` | 7 (the free limit of 20 a day ran out) | 6 |
+| `gemini-3.5-flash-lite` | 14 | 13 |
+
+The two misses were a stud left out of the height and a round part measured across its flats. The prompt now covers both. That was retested on `gemini-3.5-flash-lite` only. "Stainless" or "steel" with no grade is left for the person to choose.
+
+**Prices haven't been checked against real quotes for these parts.** Feature minutes are flat, so parts with many tiny features probably come out too high, especially at 100 or more.
 
 ## Sample drawings
 
@@ -123,7 +143,7 @@ makes the web app too big for Vercel.
 
 - **One part per drawing.** No assemblies, multi-sheet RFQ packages or STEP/CAD files.
 - **Simple pricing model.** It's an estimate from the stock envelope, a fixed removal fraction and per-feature minutes. It doesn't model setups per operation, fixturing, 5-axis work, outside processing beyond flat finish adders, or material minimums. Treat the output as a draft for an estimator to check.
-- **Accuracy is only checked on the three samples.** They are clean, computer-made drawings. Real shop drawings and scans will be harder, so check every field, especially feature counts.
+- **Accuracy is only checked on a small set.** See "Real drawings" above. Real scans and photos will be harder, so check every field, especially the size and feature counts.
 - **No preview for PDF uploads.** The app shows the filename and size, not a picture of the first page.
 - **No accounts and no shared storage.** Settings and quotes are local files, and the app has no login, so anyone who can open it can use it.
 - **Some settings are file-only.** Feature times, tolerance tiers, finish adders and quantity breaks are edited in `settings.json`, not the UI.

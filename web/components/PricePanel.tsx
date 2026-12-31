@@ -12,7 +12,6 @@ export default function PricePanel({ spec, settings }: { spec: Spec; settings: S
   const [stale, setStale] = useState(true);
   const [error, setError] = useState("");
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
   const [quote, setQuote] = useState<{ saved: PastQuote; email: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -42,7 +41,7 @@ export default function PricePanel({ spec, settings }: { spec: Spec; settings: S
     setError("");
     try {
       const q = await send<{ saved: PastQuote; email: string }>("/api/quotes", {
-        spec, settings: entered(settings), customer_name: name, customer_email: email, ...nextQuote(),
+        spec, settings: entered(settings), customer_name: name, ...nextQuote(),
       });
       addQuote(q.saved);
       if (mine === inputs.current) { setQuote(q); setCopied(false); }
@@ -70,7 +69,7 @@ export default function PricePanel({ spec, settings }: { spec: Spec; settings: S
       )}
       {price && main && (
         <>
-          <div>
+          <div className="headline">
             <div className="muted">Quote for {main.quantity} {main.quantity === 1 ? "part" : "parts"}</div>
             <div className="total" aria-live="polite">{money(main.total)}</div>
             <div className="muted">{money(main.unit)} each</div>
@@ -109,7 +108,7 @@ export default function PricePanel({ spec, settings }: { spec: Spec; settings: S
             <div className="done" role="status">
               <h3>Quote {quote.saved.number} is ready</h3>
               <button type="button" className="primary" onClick={() => downloadPdf(quote.saved).catch((e: Error) => setError(e.message))}>Download PDF</button>
-              <Field label="Email to send with it">{(id) => <textarea id={id} rows={9} readOnly value={quote.email} />}</Field>
+              <Field label="Email to copy and send with it">{(id) => <textarea id={id} rows={9} readOnly value={quote.email} />}</Field>
               <button type="button" onClick={() => navigator.clipboard.writeText(quote.email).then(() => setCopied(true), () => setCopied(false))}>
                 {copied ? "Copied" : "Copy email"}
               </button>
@@ -117,7 +116,6 @@ export default function PricePanel({ spec, settings }: { spec: Spec; settings: S
           ) : (
             <form className="customer" onSubmit={(e) => { e.preventDefault(); create(); }}>
               <Field label="Customer name (optional)">{(id) => <input id={id} value={name} autoComplete="off" onChange={(e) => setName(e.target.value)} />}</Field>
-              <Field label="Customer email (optional)">{(id) => <input id={id} type="email" value={email} autoComplete="off" onChange={(e) => setEmail(e.target.value)} />}</Field>
               <button type="submit" className="primary" disabled={saving || stale}>{saving ? "Creating quote" : "Create quote"}</button>
             </form>
           )}

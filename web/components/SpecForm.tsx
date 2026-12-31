@@ -21,41 +21,54 @@ export default function SpecForm({ spec, onChange, materials }: Props) {
   return (
     <>
       <h2>Check the specs</h2>
-      <div className="grid">
-        {text("part_name", "Part name")}
-        {text("part_number", "Part number")}
-        {text("revision", "Revision")}
-        <NumberField label="Quantity" unsure={unsure("quantity")} value={spec.quantity} min={1} onChange={(v) => set("quantity", v)} />
-        <Field label="Material" unsure={unsure("material_key") || unsure("material")}>
-          {(id) => (
-            <>
-              <select id={id} value={known ? spec.material_key! : ""} onChange={(e) => set("material_key", e.target.value || null)}>
-                <option value="">Choose a material</option>
-                {materials.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
-              </select>
-              {spec.material && (
-                <div className="hint">Drawing says {spec.material}{!known && ". Pick the closest match."}</div>
-              )}
-            </>
-          )}
-        </Field>
-        <Field label="Units" unsure={unsure("units")}>
-          {(id) => (
-            <select id={id} value={spec.units} onChange={(e) => set("units", e.target.value as Spec["units"])}>
-              <option value="in">Inches</option>
-              <option value="mm">Millimeters</option>
-            </select>
-          )}
-        </Field>
-        {size("stock_x", "Length")}
-        {size("stock_y", "Width")}
-        {size("stock_z", "Height")}
-        <NumberField label={`Tightest tolerance (± ${spec.units})`} unsure={unsure("tightest_tolerance")} value={spec.tightest_tolerance} decimals={4} onChange={(v) => set("tightest_tolerance", v || null)} />
-        {text("finish_treatment", "Finish")}
-        {text("surface_finish", "Surface roughness")}
+      <div className="group">
+        <h3>Part</h3>
+        <div className="grid part-row">
+          {text("part_name", "Part name")}
+          {text("part_number", "Part number")}
+          {text("revision", "Revision")}
+          <NumberField label="Quantity" unsure={unsure("quantity")} value={spec.quantity} min={1} onChange={(v) => set("quantity", v)} />
+        </div>
       </div>
 
-      <div className={featuresUnsure ? "features flagged" : "features"}>
+      <div className="group">
+        <h3>Material, size and finish</h3>
+        <div className="grid two">
+          <Field label="Material" unsure={unsure("material_key") || unsure("material")}>
+            {(id) => (
+              <>
+                <select id={id} value={known ? spec.material_key! : ""} onChange={(e) => set("material_key", e.target.value || null)}>
+                  <option value="">Choose a material</option>
+                  {materials.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
+                </select>
+                {spec.material && (
+                  <div className="hint">Drawing says {spec.material}{!known && ". Pick the closest match."}</div>
+                )}
+              </>
+            )}
+          </Field>
+          <Field label="Units" unsure={unsure("units")}>
+            {(id) => (
+              <select id={id} value={spec.units} onChange={(e) => set("units", e.target.value as Spec["units"])}>
+                <option value="in">Inches</option>
+                <option value="mm">Millimeters</option>
+              </select>
+            )}
+          </Field>
+        </div>
+        <div className="grid four">
+          {size("stock_x", "Length")}
+          {size("stock_y", "Width")}
+          {size("stock_z", "Height")}
+          <NumberField label={`Tightest tolerance (± ${spec.units})`} unsure={unsure("tightest_tolerance")} value={spec.tightest_tolerance} decimals={4} onChange={(v) => set("tightest_tolerance", v || null)} />
+        </div>
+        <div className="grid two">
+          {text("finish_treatment", "Finish")}
+          {text("surface_finish", "Surface roughness")}
+        </div>
+      </div>
+
+      <div className={featuresUnsure ? "group flagged" : "group"}>
         <h3>{featuresUnsure ? "Count these against the drawing. The AI wasn\u2019t sure." : "Features"}</h3>
         <div className="grid five">
           {keys.map((k) => (
@@ -70,7 +83,7 @@ export default function SpecForm({ spec, onChange, materials }: Props) {
       </div>
 
       {(spec.tolerances.length > 0 || spec.notes.length > 0) && (
-        <div className="from-drawing">
+        <div className="group from-drawing">
           {spec.tolerances.length > 0 && (
             <div>
               <h3>Tolerances on the drawing</h3>

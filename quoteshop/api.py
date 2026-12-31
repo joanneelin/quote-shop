@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from quoteshop import config
 from quoteshop.errors import ExtractionError
-from quoteshop.extract import extract, mime_for_filename
+from quoteshop.extract import extract, load_mock_spec, mime_for_filename
 from quoteshop.limits import LimitReached, count_drawing, visitor
 from quoteshop.materials import TEMPLATE_CSV, materials_to_rows, read_materials_file, rows_to_materials
 from quoteshop.pricing import price_part, price_rows
@@ -142,6 +142,9 @@ def extract_drawing(request: Request, file: UploadFile, settings: Annotated[str,
         raise HTTPException(422, "Your shop settings couldn't be read. Open Shop settings and save them again.") from None
     mime = mime_for_filename(file.filename or "")
     data = _read(file)
+    if data == (config.FIXTURES_DIR / "sample_bracket.pdf").read_bytes():
+        # A saved reading: instant, and it uses up none of the day's AI requests.
+        return {"spec": seed_values(load_mock_spec()), "mock": False, "sample": True}
     if not config.is_mock():  # sample mode costs nothing
         count_drawing(visitor(request.headers.get("x-forwarded-for")))
     spec = seed_values(extract(data, mime, material_keys=list(shop.materials)))

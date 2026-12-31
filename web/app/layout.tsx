@@ -6,8 +6,9 @@ const sans = IBM_Plex_Sans({ subsets: ["latin"], weight: ["400", "600", "700"], 
 const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["500", "700"], variable: "--mono" });
 
 export const metadata: Metadata = {
-  title: "QuoteShop",
-  description: "Turn a part drawing into a machining quote.",
+  metadataBase: new URL("https://quote-shop.vercel.app"),
+  title: { default: "QuoteShop: machining quotes from a drawing", template: "%s | QuoteShop" },
+  description: "Upload a part drawing, check what the AI read, and send a machining quote priced with your shop's own rates.",
 };
 
 // Runs before the first paint so a saved dark theme doesn't flash white.

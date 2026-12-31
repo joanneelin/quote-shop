@@ -8,7 +8,8 @@ from quoteshop.api import app
 from quoteshop.extract import load_mock_spec
 from quoteshop.limits import LimitReached, count_drawing, visitor
 
-PDF = (config.FIXTURES_DIR / "sample_bracket.pdf").read_bytes()
+SAMPLE = (config.FIXTURES_DIR / "sample_bracket.pdf").read_bytes()
+PDF = SAMPLE + b"\n"  # any other upload: the sample itself has a saved reading
 
 
 @pytest.fixture(autouse=True)

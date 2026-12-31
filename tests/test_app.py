@@ -234,7 +234,7 @@ def test_example_values_warn_before_quoting(at):
 def test_settings_start_blank_with_examples(at, tmp_path):
     assert all(n.value is None and n.placeholder for n in at.sidebar.number_input)
     assert all(t.value == "" and t.placeholder for t in at.sidebar.text_input)
-    assert len(at.sidebar.dataframe[0].value) == 3
+    assert len(at.sidebar.dataframe[0].value) == 10
     assert not any("Unsaved" in c.value for c in at.sidebar.caption)
 
 
@@ -288,4 +288,4 @@ def test_bad_import_changes_nothing(at):
     at.file_uploader(key="materials_file_0").set_value(("mats.csv", b"foo,bar\n1,2\n", "text/csv")).run()
     assert not at.exception
     assert any("Missing column: name" in e.value for e in at.sidebar.error)
-    assert len(at.sidebar.dataframe[0].value) == 3
+    assert len(at.sidebar.dataframe[0].value) == 10

@@ -9,8 +9,9 @@ ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
 
 MODEL = os.getenv("QUOTESHOP_MODEL", "claude-sonnet-5-5")
-GEMINI_MODEL = os.getenv("QUOTESHOP_GEMINI_MODEL", "gemini-3.5-flash-lite")
-GEMINI_BACKUP_MODEL = "gemini-3.1-flash-lite"  # used when the main one is overloaded
+GEMINI_MODEL = os.getenv("QUOTESHOP_GEMINI_MODEL", "gemini-3.6-flash")
+# Used in order when the main one is busy, slow or out of free requests. They misread sizes more often.
+GEMINI_BACKUP_MODELS = ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
 
 SETTINGS_PATH = ROOT / "settings.json"
 QUOTES_DIR = ROOT / "quotes"
