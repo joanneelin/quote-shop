@@ -1,0 +1,5 @@
+# The Streamlit version and the tests. The web app only needs requirements.txt.
+-r requirements.txt
+streamlit>=1.69
+httpx>=0.27
+pytest>=8.0

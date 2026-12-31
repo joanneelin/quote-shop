@@ -1,7 +1,8 @@
 """Daily caps on reading drawings, because each one costs money and anyone can use the app.
 
-Counts live in a small file that only covers today. That works on one server; a host that
-runs many short-lived copies (like Vercel) needs the counts in a shared database instead.
+Counts live in a small file that only covers today. That is exact on one server. Vercel runs
+short-lived copies that each keep their own count, so there the caps are only approximate:
+fine for a free AI key, but move the counts to a shared database before using a paid one.
 """
 
 import hashlib

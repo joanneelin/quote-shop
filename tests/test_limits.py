@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from quoteshop import config, limits
 from quoteshop.api import app
+from quoteshop.extract import load_mock_spec
 from quoteshop.limits import LimitReached, count_drawing, visitor
 
 PDF = (config.FIXTURES_DIR / "sample_bracket.pdf").read_bytes()
@@ -13,6 +14,9 @@ PDF = (config.FIXTURES_DIR / "sample_bracket.pdf").read_bytes()
 @pytest.fixture(autouse=True)
 def small_limits(monkeypatch, tmp_path):
     monkeypatch.setenv("QUOTESHOP_MOCK", "1")
+    monkeypatch.setattr("quoteshop.api.config.is_mock", lambda: False)
+    monkeypatch.setattr("quoteshop.api.extract", lambda *a, **k: load_mock_spec())
+    monkeypatch.delenv("VERCEL", raising=False)
     monkeypatch.setenv("QUOTESHOP_DAILY_PER_VISITOR", "2")
     monkeypatch.setenv("QUOTESHOP_DAILY_TOTAL", "3")
     monkeypatch.setenv("QUOTESHOP_TRUSTED_PROXIES", "1")

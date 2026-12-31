@@ -142,7 +142,8 @@ def extract_drawing(request: Request, file: UploadFile, settings: Annotated[str,
         raise HTTPException(422, "Your shop settings couldn't be read. Open Shop settings and save them again.") from None
     mime = mime_for_filename(file.filename or "")
     data = _read(file)
-    count_drawing(visitor(request.headers.get("x-forwarded-for")))
+    if not config.is_mock():  # sample mode costs nothing
+        count_drawing(visitor(request.headers.get("x-forwarded-for")))
     spec = seed_values(extract(data, mime, material_keys=list(shop.materials)))
     return {"spec": spec, "mock": config.is_mock()}
 

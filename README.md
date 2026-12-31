@@ -11,7 +11,7 @@
 ```bash
 python3.11 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 ```
 
 **Without an API key (mock mode).** Everything works except reading the drawing: extraction always returns the sample bracket's specs.
@@ -102,6 +102,9 @@ To regenerate them, run `python fixtures/make_sample_drawings.py`. The output is
 
 ## Deploy to Streamlit Community Cloud
 
+Streamlit Cloud installs only `requirements.txt`, so add `streamlit>=1.69` to it first. It is left out because it
+makes the web app too big for Vercel.
+
 1. Push this repo to GitHub. A private repo works. `.env`, `settings.json` and `quotes/` are gitignored, so no key or shop data is pushed.
 2. Go to [share.streamlit.io](https://share.streamlit.io), click **Create app**, and choose the repo, branch `main` and main file `app.py`.
 3. Under **Advanced settings**, pick **Python 3.11** and paste into **Secrets**:
@@ -160,7 +163,7 @@ layer over the same extraction, pricing and PDF code as the Streamlit app, and i
 shop settings.
 
 ```
-.venv/bin/pip install -r requirements.txt   # or: uv pip install -r requirements.txt
+.venv/bin/pip install -r requirements-dev.txt   # or: uv pip install -r requirements-dev.txt
 (cd web && npm install)
 ./dev.sh                                    # then open http://localhost:3001
 ```
@@ -173,6 +176,10 @@ There are no accounts. Shop settings and past quotes are saved in each visitor's
 Anyone with the link can use it, so `quoteshop/limits.py` caps how many drawings are read each day:
 20 per visitor (by internet address) and 200 in total. Change them in `.env`.
 
-Before putting it online: use a paid AI key with a spending limit, set `QUOTESHOP_TRUSTED_PROXIES` to
-match the host (until then all visitors share one count), and keep the API reachable only through the web app. The counts are in a local file, so
-on a host without lasting storage, such as Vercel, move them to a database first.
+### Hosting on Vercel
+
+`vercel.json` runs the web app and the API as one project. Add `GEMINI_API_KEY` to the project's
+environment variables; without it the site runs in sample mode. On Vercel the daily caps are only
+approximate, because the counts are in a temporary file. Before switching to a paid AI key, move them
+to a shared database and set a spending limit on the key. On any other host, set
+`QUOTESHOP_TRUSTED_PROXIES` to match it; until then all visitors share one count.

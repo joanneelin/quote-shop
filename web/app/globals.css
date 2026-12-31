@@ -63,6 +63,7 @@ button.on-bar.solid { background: #fff; border-color: #fff; color: #14202e; }
 
 .start { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; width: min(760px, 100% - 32px); margin: 0 auto; padding: 72px 0; }
 .start p { font-size: 18px; color: var(--muted); }
+.start .hint { font-size: 14px; }
 .drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 240px; border: 2px dashed var(--line); border-radius: 4px; background: var(--panel); }
 .drop.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
 

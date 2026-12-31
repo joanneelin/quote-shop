@@ -14,7 +14,8 @@ GEMINI_BACKUP_MODEL = "gemini-3.1-flash-lite"  # used when the main one is overl
 
 SETTINGS_PATH = ROOT / "settings.json"
 QUOTES_DIR = ROOT / "quotes"
-USAGE_PATH = ROOT / "usage.db"
+# On Vercel only /tmp can be written to, and it lasts only as long as one copy of the app.
+USAGE_PATH = Path("/tmp/usage.db") if os.getenv("VERCEL") else ROOT / "usage.db"
 FIXTURES_DIR = ROOT / "fixtures"
 PROMPTS_DIR = ROOT / "prompts"
 
@@ -32,8 +33,9 @@ def daily_limits() -> tuple[int, int]:
 
 
 def trusted_proxies() -> int:
-    """How many of the host's proxies, in front of the web app, add to X-Forwarded-For."""
-    return max(0, int(os.getenv("QUOTESHOP_TRUSTED_PROXIES") or 0))
+    """How many of the host's proxies, in front of the web app, add to X-Forwarded-For.
+    Vercel replaces the header with the visitor's real address, so there it counts as one."""
+    return max(0, int(os.getenv("QUOTESHOP_TRUSTED_PROXIES") or (1 if os.getenv("VERCEL") else 0)))
 
 
 def gemini_key() -> str:

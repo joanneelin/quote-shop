@@ -123,6 +123,7 @@ export default function QuoteApp() {
             <button type="button" className="primary" onClick={pick}>Choose a drawing</button>
             <span className="muted">or drop it here</span>
           </div>
+          <p className="hint">Drawings are read by Google&rsquo;s Gemini AI, and Google may use them to improve its products. Don&rsquo;t upload confidential ones.</p>
           <button type="button" className="link" onClick={useSample}>Try it with a sample bracket</button>
           {settings && !settings.values.shop_name && (
             <div className="setup">
