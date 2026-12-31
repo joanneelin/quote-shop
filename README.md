@@ -82,11 +82,11 @@ With an Anthropic key, `quoteshop/extract.py` sends the drawing to `claude-sonne
 
 | Sample | Required fields | Other field differences |
 |---|---|---|
-| bracket | Correct | Counted 5 chamfers/fillets instead of 4 |
+| bracket | Correct | None |
 | spacer | Correct | None |
-| plate | Correct | Chamfer count varied between runs |
+| plate | Correct | Counted the corner chamfers twice in 1 of 6 runs |
 
-Results are for `gemini-3.5-flash-lite`, two runs on 2026-12-27. Differences in capitalization are left out. The Anthropic path hasn't been run on live drawings yet.
+Results are for `gemini-3.5-flash-lite`, 2 to 6 runs each on 2026-12-30. Differences in capitalization are left out. The Anthropic path hasn't been run on live drawings yet.
 
 ## Sample drawings
 

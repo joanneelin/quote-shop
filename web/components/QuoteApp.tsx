@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { entered, send, upload, type Settings, type Spec } from "@/lib/api";
+import { shrinkIfBig } from "@/lib/shrink";
 import { openShop, saveShop } from "@/lib/storage";
 import HistoryDialog from "./HistoryDialog";
 import PricePanel from "./PricePanel";
@@ -45,7 +46,7 @@ export default function QuoteApp() {
     setSpec(null);
     setDrawing({ name: file.name, url: URL.createObjectURL(file), pdf: /\.pdf$/i.test(file.name) });
     try {
-      const out = await upload<Extracted>("/api/extract", file, settings ? entered(settings) : undefined);
+      const out = await upload<Extracted>("/api/extract", await shrinkIfBig(file), settings ? entered(settings) : undefined);
       if (mine !== run.current) return;
       setSpec(out.spec);
       setMock(out.mock);
@@ -108,7 +109,7 @@ export default function QuoteApp() {
       {!drawing ? (
         <main className="start">
           <h1>Upload a part drawing</h1>
-          <p>Get a priced quote you can check and send. PDF or image, up to 4 MB.</p>
+          <p>Get a priced quote you can check and send. PDFs up to 4 MB, or a photo of any size.</p>
           <div
             className={dragging ? "drop over" : "drop"}
             onDragOver={(e) => { e.preventDefault(); setDragging(true); }}

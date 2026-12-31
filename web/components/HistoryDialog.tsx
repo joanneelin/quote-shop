@@ -24,7 +24,8 @@ export default function HistoryDialog({ onClose }: { onClose: () => void }) {
             <tbody>
               {quotes.map((q) => (
                 <tr key={q.number}>
-                  <td>{day(q.date)}</td><td className="wrap">{q.customer || "No name"}</td><td className="wrap">{q.part}</td><td>{q.quantity}</td><td>{money(q.total)}</td>
+                  <td>{day(q.date)}</td><td className="wrap">{q.customer || "No name"}</td><td className="wrap">{q.part}</td>
+                  <td>{q.quantity}<span className="phone-only"> {q.quantity === 1 ? "part" : "parts"}</span></td><td>{money(q.total)}</td>
                   <td><button type="button" className="link" aria-label={`Download ${q.number}`} onClick={() => downloadPdf(q).catch(fail)}>Download</button></td>
                 </tr>
               ))}

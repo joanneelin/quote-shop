@@ -1,3 +1,5 @@
+import { MAX_UPLOAD } from "./shrink";
+
 export const FEATURES = {
   holes: "Plain holes",
   threaded_holes: "Threaded holes",
@@ -88,7 +90,9 @@ export async function call<T>(path: string, init?: RequestInit): Promise<T> {
 export const send = <T,>(path: string, body: unknown, signal?: AbortSignal) =>
   call<T>(path, { method: "POST", signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
-export function upload<T>(path: string, file: File, settings?: Entered) {
+export async function upload<T>(path: string, file: File, settings?: Entered) {
+  // The host turns away anything much bigger before our own message can be sent.
+  if (file.size > MAX_UPLOAD) throw new Error("That file is over 4 MB. Upload a smaller one.");
   const form = new FormData();
   form.append("file", file);
   if (settings) form.append("settings", JSON.stringify(settings));

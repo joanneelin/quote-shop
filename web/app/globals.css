@@ -51,6 +51,7 @@ button.link { border: 0; padding: 0 4px; text-decoration: underline; }
 
 .stack { display: flex; flex-direction: column; gap: 18px; }
 .history { min-width: 640px; }
+.phone-only { display: none; }
 .history th, .history td { white-space: nowrap; }
 .history .wrap { white-space: normal; text-align: left; }
 button.on-bar { border-color: var(--bar-line); color: #fff; }
@@ -140,3 +141,20 @@ dialog form, .materials { display: flex; flex-direction: column; gap: 18px; }
 .setup { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; width: 100%; margin-top: 16px; padding-top: 24px; border-top: 1px solid var(--line); }
 .setup > div { flex: 1 1 320px; }
 .setup p { margin-top: 6px; font-size: 16px; }
+
+/* On a phone each past quote is a small card, so the total and download need no sideways scrolling. */
+@media (max-width: 700px) {
+  .history { display: block; min-width: 0; }
+  .history tbody { display: block; }
+  .history thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .history tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .history td, .history .wrap { padding: 0; border: 0; text-align: left; overflow-wrap: anywhere; }
+  .history td:nth-child(2) { grid-area: 1 / 1; font-weight: 600; }
+  .history td:nth-child(5) { grid-area: 1 / 2; text-align: right; }
+  .history td:nth-child(3) { grid-area: 2 / 1; }
+  .history td:nth-child(4) { grid-area: 2 / 2; text-align: right; }
+  .history td:nth-child(1) { grid-area: 3 / 1; align-self: center; color: var(--muted); }
+  .history td:nth-child(6) { grid-area: 3 / 2; text-align: right; }
+  .history td button.link { padding-right: 0; }
+  .phone-only { display: inline; }
+}
