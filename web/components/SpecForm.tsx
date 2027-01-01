@@ -56,6 +56,7 @@ export default function SpecForm({ spec, onChange, materials }: Props) {
             )}
           </Field>
         </div>
+        <p className="notice">Check these sizes against your drawing. The AI can misread them, for example by leaving out a piece that sticks out.</p>
         <div className="grid four">
           {size("stock_x", "Length")}
           {size("stock_y", "Width")}
