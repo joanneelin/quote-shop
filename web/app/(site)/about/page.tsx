@@ -31,7 +31,7 @@ export default function About() {
           <p>That&rsquo;s why the AI never sets a price. It fills in a form, you correct it, and the price comes from formulas and rates you can see. If a customer asks how you got to a number, you can show them.</p>
 
           <h2>Who made it</h2>
-          <p>I&rsquo;m Joanne Lin. I study finance and computer science at Penn, in the Jerome Fisher Program in Management and Technology. Quoting sits right between the two: it&rsquo;s a pricing problem that starts with an engineering drawing.</p>
+          <p>I&rsquo;m Joanne Lin. I study finance and computer science at Penn, in the Jerome Fisher Program in Management and Technology.</p>
           <p>QuoteShop is an early project, and I&rsquo;d love to hear from people who quote parts for a living. If it gets one of your drawings wrong, or there&rsquo;s something your shop needs, email me at <a href="mailto:joanneln@wharton.upenn.edu">joanneln@wharton.upenn.edu</a>.</p>
         </div>
         <aside>
