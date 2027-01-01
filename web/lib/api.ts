@@ -53,18 +53,27 @@ export type SettingValues = {
   minimum_order: number | null;
   lead_time_text: string | null;
 };
+/** Settings most shops leave alone. The API always sends the full set. */
+export type Advanced = {
+  feature_minutes: Record<FeatureKey | "other_each", number>;
+  quantity_breaks: number[];
+  finish_adders_per_part: Record<string, number>;
+  tolerance_multipliers: { max_tol_in: number; multiplier: number }[];
+};
 export type Settings = {
   values: SettingValues;
   examples: { [K in keyof SettingValues]: NonNullable<SettingValues[K]> };
   materials: MaterialRow[];
   example_materials: MaterialRow[];
+  advanced: Advanced | null; // null while the shop uses the starting values
+  example_advanced: Advanced;
   material_options: { key: string; label: string }[];
   using_examples: string[];
 };
 
 /** What someone typed into Shop settings. Blank values fall back to the examples. */
-export type Entered = SettingValues & { materials: MaterialRow[] };
-export const entered = (s: Settings): Entered => ({ ...s.values, materials: s.materials });
+export type Entered = SettingValues & { materials: MaterialRow[]; advanced?: Advanced | null };
+export const entered = (s: Settings): Entered => ({ ...s.values, materials: s.materials, advanced: s.advanced });
 
 /** `quote` is the full record the PDF is made from. The browser stores it without looking inside. */
 export type PastQuote = {

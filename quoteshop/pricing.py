@@ -52,11 +52,15 @@ def tolerance_multiplier(tightest_in: float | None, rules: list[ToleranceRule]) 
 
 
 def finish_matches(treatment: str | None, adders: dict[str, float]) -> dict[str, float]:
-    """Every adder whose name appears in the treatment text (case-insensitive)."""
+    """Every adder whose name appears in the treatment text (case-insensitive).
+
+    "hard anodize" wins over "anodize", so one finish isn't charged twice.
+    """
     if not treatment:
         return {}
     text = treatment.lower()
-    return {name: cost for name, cost in adders.items() if name.lower() in text}
+    found = [name for name in adders if name.lower() in text]
+    return {n: adders[n] for n in found if not any(n.lower() in o.lower() for o in found if o != n)}
 
 
 def quantities(spec: PartSpec, settings: ShopSettings) -> list[int]:

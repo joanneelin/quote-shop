@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { applyTheme, savedTheme, send, upload, type MaterialRow, type Settings, type SettingValues, type Theme } from "@/lib/api";
+import AdvancedSettings, { fromDraft, toDraft } from "./AdvancedSettings";
 import { Field, NumberField, NumberInput } from "./fields";
 
 type Row = MaterialRow & { id: number };
@@ -24,6 +25,7 @@ export default function SettingsDialog({ settings, onClose, onSaved }: {
   const [before] = useState(savedTheme);
   const [theme, setTheme] = useState<Theme>(before);
   const [rows, setRows] = useState<Row[]>(() => (settings.materials.length ? settings.materials : settings.example_materials).map(withId));
+  const [advanced, setAdvanced] = useState(() => toDraft(settings.advanced ?? settings.example_advanced));
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
   useEffect(() => { if (!dialog.current?.open) dialog.current?.showModal(); }, []);
@@ -49,14 +51,20 @@ export default function SettingsDialog({ settings, onClose, onSaved }: {
   }
 
   async function save() {
-    if (dialog.current?.querySelector("[aria-invalid]")) {
+    const bad = dialog.current?.querySelector("[aria-invalid]");
+    if (bad) {
+      bad.closest("details")?.setAttribute("open", "");
       setMessage("Fix the numbers outlined in red first.");
       return;
     }
     setSaving(true);
     try {
       const filled = rows.filter((r) => r.label.trim() || COLUMNS.some(([k]) => r[k] !== null)).map(({ id: _id, ...r }) => r);
-      onSaved(await send<Settings>("/api/settings", { ...values, materials: same(filled, settings.example_materials) ? [] : filled }));
+      onSaved(await send<Settings>("/api/settings", {
+        ...values,
+        materials: same(filled, settings.example_materials) ? [] : filled,
+        advanced: fromDraft(advanced, settings.example_advanced),
+      }));
       applyTheme(theme);
       dialog.current?.close();
     } catch (e) {
@@ -117,6 +125,7 @@ export default function SettingsDialog({ settings, onClose, onSaved }: {
             if (file) importFile(file);
           }} />
         </div>
+        <AdvancedSettings draft={advanced} examples={settings.example_advanced} onChange={setAdvanced} />
         {message && <p className="notice" role="status">{message}</p>}
         <div className="actions end">
           <button type="button" onClick={() => dialog.current?.close()}>Cancel</button>

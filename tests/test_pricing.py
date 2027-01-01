@@ -305,3 +305,9 @@ def test_price_rows_guard_unflagged_row_just_over_minimum(settings, make_spec):
     (row,) = price_rows(b)
     assert str(row.unit_price) == "33.34"  # nearest-cent 33.33 x 3 = 99.99 would undercut
     assert row.total >= 100
+
+
+def test_longer_finish_name_wins():
+    adders = {"anodize": 8.0, "hard anodize": 15.0, "passivate": 3.0}
+    assert finish_matches("HARD ANODIZE, passivate", adders) == {"hard anodize": 15.0, "passivate": 3.0}
+    assert finish_matches("clear anodize", adders) == {"anodize": 8.0}

@@ -159,7 +159,14 @@ dialog form, .materials { display: flex; flex-direction: column; gap: 18px; }
 .themes legend { padding: 0 0 6px; font-size: 14px; color: var(--muted); }
 .themes label { display: flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; }
 .themes input { width: 18px; height: 18px; accent-color: var(--accent); }
-.scroll { overflow-x: auto; }
+.scroll { position: relative; overflow-x: auto; }
+.advanced > .stack { padding-top: 12px; gap: 26px; }
+.stack.tight { gap: 10px; }
+.advanced th, .advanced td { padding: 8px 6px; text-align: left; }
+.advanced table { table-layout: fixed; }
+.advanced th:last-child { width: 98px; }
+.advanced .finishes th:first-child { width: 42%; }
+.advanced td button { padding: 0 10px; }
 .materials table { min-width: 680px; }
 .materials th, .materials td { padding: 8px 6px; text-align: left; }
 .materials th:first-child { width: 32%; }
@@ -175,6 +182,7 @@ dialog form, .materials { display: flex; flex-direction: column; gap: 18px; }
   th, td { padding-inline: 6px; }
   .price tbody th, .price tbody td { font-size: 15px; }
 }
+@media (max-width: 600px) { .advanced th, .advanced td { padding: 8px 3px; } .advanced td input:not([type="radio"], [type="checkbox"]) { padding: 0 6px; font-size: 16px; } .advanced td button { padding: 0 8px; } .advanced th:last-child { width: 86px; } }
 @media (prefers-reduced-motion: no-preference) { button, .button { transition: background-color 0.12s; } }
 
 .setup { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; margin-bottom: 20px; padding: 22px 24px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }

@@ -54,17 +54,17 @@ class Material(BaseModel):
 
 
 class FeatureMinutes(BaseModel):
-    holes: float = 1.0
-    threaded_holes: float = 2.0
-    pockets: float = 6.0
-    slots: float = 4.0
-    chamfers_fillets: float = 0.5
-    other_each: float = 5.0
+    holes: float = Field(1.0, ge=0)
+    threaded_holes: float = Field(2.0, ge=0)
+    pockets: float = Field(6.0, ge=0)
+    slots: float = Field(4.0, ge=0)
+    chamfers_fillets: float = Field(0.5, ge=0)
+    other_each: float = Field(5.0, ge=0)
 
 
 class ToleranceRule(BaseModel):
-    max_tol_in: float
-    multiplier: float
+    max_tol_in: float = Field(gt=0)
+    multiplier: float = Field(gt=0)
 
 
 class ShopSettings(BaseModel):

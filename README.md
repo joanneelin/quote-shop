@@ -107,15 +107,6 @@ makes the web app too big for Vercel.
 - **Saved files don't last.** Community Cloud storage is wiped on restarts and redeploys, so `settings.json` and `quotes/` reset there. Download the PDFs you send, and put your real rates in `quoteshop/settings_store.py` (`DEFAULT_SETTINGS`) so they survive. Lasting storage would need a database, which is out of scope for the MVP.
 - **Spend limit (optional):** set a monthly limit in the Anthropic Console under **Settings → Limits**.
 
-## Known limitations
-
-- **One part per drawing.** No assemblies, multi-sheet RFQ packages or STEP/CAD files.
-- **Simple pricing model.** It's an estimate from the stock envelope, a fixed removal fraction and per-feature minutes. It doesn't model setups per operation, fixturing, 5-axis work, outside processing beyond flat finish adders, or material minimums. Feature minutes are flat, so parts with many tiny features probably come out too high, especially at 100 or more. Prices haven't been checked against real quotes, so treat the output as a draft for an estimator to check.
-- **Accuracy is only checked on a small set.** Real scans and photos will be harder, so check every field, especially the size and feature counts.
-- **No preview for PDF uploads.** The app shows the filename and size, not a picture of the first page.
-- **No accounts and no shared storage.** Settings and quotes are local files, and the app has no login, so anyone who can open it can use it.
-- **Some settings are file-only.** Feature times, tolerance tiers, finish adders and quantity breaks are edited in `settings.json`, not the UI.
-
 ## Roadmap (after the MVP)
 
 1. Accept STEP files and compute the stock envelope from the geometry.

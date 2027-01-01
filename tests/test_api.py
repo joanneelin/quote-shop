@@ -147,3 +147,37 @@ def test_sample_uses_its_saved_reading_and_no_ai(api, monkeypatch):
     out = api.post("/api/extract", files={"file": ("sample_bracket.pdf", SAMPLE)}).json()
     assert out["sample"] and not out["mock"] and out["spec"]["part_number"] == "BR-1001"
     assert not config.USAGE_PATH.exists()
+
+
+def test_advanced_settings_change_the_price(api, spec):
+    out = api.post("/api/settings", json=BLANK).json()
+    assert out["advanced"] is None
+    mine = out["example_advanced"]
+    assert api.post("/api/settings", json={**BLANK, "advanced": mine}).json()["advanced"] is None  # same as the examples
+    mine["feature_minutes"]["holes"] = 0.25
+    mine["quantity_breaks"] = [5, 50]
+    saved = api.post("/api/settings", json={**BLANK, "advanced": mine}).json()["advanced"]
+    assert saved == mine
+    before = api.post("/api/price", json={"spec": spec}).json()["price"]
+    after = api.post("/api/price", json={"spec": spec, "settings": {"advanced": saved}}).json()["price"]
+    assert after["minutes"] < before["minutes"]
+    assert {5, 50} <= {r["quantity"] for r in after["rows"]} and 100 not in {r["quantity"] for r in after["rows"]}
+
+
+@pytest.mark.parametrize("change", [
+    {"quantity_breaks": []},
+    {"quantity_breaks": [0]},
+    {"finish_adders_per_part": {" ": 5}},
+    {"finish_adders_per_part": {"anodize": -1}},
+    {"tolerance_multipliers": [{"max_tol_in": 0.001, "multiplier": 0}]},
+    {"feature_minutes": {"holes": -1}},
+])
+def test_bad_advanced_settings_are_refused(api, change):
+    good = api.post("/api/settings", json=BLANK).json()["example_advanced"]
+    assert api.post("/api/settings", json={"advanced": {**good, **change}}).status_code == 422
+
+
+def test_start_keeps_this_computers_advanced_settings(api, monkeypatch):
+    monkeypatch.setenv("QUOTESHOP_IMPORT_LOCAL", "1")
+    save_settings(default_settings().model_copy(update={"quantity_breaks": [2, 4]}))
+    assert api.get("/api/start").json()["settings"]["advanced"]["quantity_breaks"] == [2, 4]

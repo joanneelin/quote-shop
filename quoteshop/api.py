@@ -9,7 +9,7 @@ from typing import Annotated
 
 from fastapi import FastAPI, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from quoteshop import config
 from quoteshop.errors import ExtractionError
@@ -20,7 +20,7 @@ from quoteshop.pricing import price_part, price_rows
 from quoteshop.quote_pdf import build_quote_pdf, quote_email
 from quoteshop.quote_store import build_quote
 from quoteshop.review import breakdown_steps, seed_values
-from quoteshop.schema import PartSpec, Quote, ShopSettings
+from quoteshop.schema import FeatureMinutes, PartSpec, Quote, ShopSettings, ToleranceRule
 from quoteshop.settings_store import PLACEHOLDER_FIELDS, default_settings, load_settings
 
 MAX_UPLOAD = 4 * 1024 * 1024  # Vercel rejects request bodies over 4.5 MB
@@ -50,6 +50,25 @@ async def limit_reached(_request, exc: LimitReached):
     return JSONResponse({"detail": str(exc)}, status_code=429)
 
 
+class AdvancedIn(BaseModel):
+    """Settings most shops leave alone. They are sent all together or not at all."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    feature_minutes: FeatureMinutes
+    quantity_breaks: list[Annotated[int, Field(ge=1, le=1_000_000)]] = Field(min_length=1, max_length=12)
+    finish_adders_per_part: dict[str, Annotated[float, Field(ge=0)]] = Field(max_length=50)
+    tolerance_multipliers: list[ToleranceRule] = Field(max_length=20)
+
+    @field_validator("finish_adders_per_part")
+    @classmethod
+    def named(cls, adders):
+        # a blank name would match every drawing
+        if not all(name.strip() for name in adders):
+            raise ValueError("finish without a name")
+        return adders
+
+
 class SettingsIn(BaseModel):
     """What the shop typed. Null or blank means keep using the example value."""
 
@@ -60,6 +79,7 @@ class SettingsIn(BaseModel):
     minimum_order: float | None = Field(None, ge=0)
     lead_time_text: str | None = None
     materials: list[dict] = []
+    advanced: AdvancedIn | None = None
 
 
 class PriceIn(BaseModel):
@@ -79,26 +99,31 @@ def _shop(body: SettingsIn) -> ShopSettings:
     materials, problems = rows_to_materials(body.materials)
     if problems:
         raise HTTPException(422, " ".join(problems))
-    entered = body.model_dump(exclude={"materials"})
+    entered = body.model_dump(exclude={"materials", "advanced"})
     entered = {f: (v.strip() or None) if isinstance(v, str) else v for f, v in entered.items()}
     entered["materials"] = materials or None
     custom = {f: v for f, v in entered.items() if v is not None}
+    if body.advanced:
+        custom |= {f: getattr(body.advanced, f) for f in AdvancedIn.model_fields}
     return default_settings().model_copy(update=custom | {"customized": [f for f in PLACEHOLDER_FIELDS if f in custom]})
 
 
 def _entered(out: dict) -> dict:
     """The part of _settings_out that a browser saves and sends back as SettingsIn."""
-    return out["values"] | {"materials": out["materials"]}
+    return out["values"] | {"materials": out["materials"], "advanced": out["advanced"]}
 
 
 def _settings_out(s: ShopSettings) -> dict:
     d = default_settings()
+    advanced, example = (x.model_dump(include=set(AdvancedIn.model_fields)) for x in (s, d))
     simple = [f for f in PLACEHOLDER_FIELDS if f != "materials"]
     return {
         "values": {f: getattr(s, f) if f in s.customized else None for f in simple},
         "examples": {f: getattr(d, f) for f in simple},
         "materials": materials_to_rows(s.materials) if "materials" in s.customized else [],
         "example_materials": materials_to_rows(d.materials),
+        "advanced": None if advanced == example else advanced,
+        "example_advanced": example,
         "material_options": [{"key": k, "label": m.label} for k, m in s.materials.items()],
         "using_examples": [label for f, label in PLACEHOLDER_FIELDS.items() if f not in s.customized],
     }
