@@ -1,5 +1,8 @@
+import base64
 import json
+import re
 import sys
+import zlib
 
 import pytest
 
@@ -111,8 +114,14 @@ def test_samples_cover_both_unit_systems():
     assert units == {"in", "mm"}
 
 
+def _drawn(pdf: bytes) -> list[bytes]:
+    """What each page draws. The raw bytes differ between computers, because zlib versions compress differently."""
+    streams = re.findall(rb"stream\r?\n(.*?)endstream", pdf, re.S)
+    return [zlib.decompress(base64.a85decode(s.strip().removesuffix(b"~>"))) for s in streams]
+
+
 def test_generator_matches_committed_fixtures(tmp_path):
-    """Regenerating the fixtures gives the same files that are committed."""
+    """Regenerating the fixtures gives the same drawings and specs that are committed."""
     sys.path.insert(0, str(config.FIXTURES_DIR))
     try:
         import make_sample_drawings
@@ -121,7 +130,9 @@ def test_generator_matches_committed_fixtures(tmp_path):
 
     make_sample_drawings.main(tmp_path)
     for name in SAMPLES:
-        for fname in (f"sample_{name}.pdf", f"sample_spec_{name}.json"):
-            assert (tmp_path / fname).read_bytes() == (config.FIXTURES_DIR / fname).read_bytes(), fname
+        pdf, spec = f"sample_{name}.pdf", f"sample_spec_{name}.json"
+        drawn = _drawn((tmp_path / pdf).read_bytes())
+        assert drawn and drawn == _drawn((config.FIXTURES_DIR / pdf).read_bytes()), pdf
+        assert (tmp_path / spec).read_text() == (config.FIXTURES_DIR / spec).read_text(), spec
         expected = json.loads((tmp_path / f"sample_spec_{name}.json").read_text())
         assert PartSpec.model_validate(expected)

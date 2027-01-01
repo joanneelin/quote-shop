@@ -76,6 +76,8 @@ With an Anthropic key, `quoteshop/extract.py` sends the drawing to `claude-sonne
 - **Refusals (Anthropic):** server-side fallback (`fallbacks: "default"`) passes a declined request to another model.
 - **Privacy:** uploads stay in memory and are never logged or saved. Only the reviewed spec and the quote are stored.
 
+**Tested on real drawings:** on 13 public part drawings from LIGO and other sources, `gemini-3.6-flash` got the overall size right on 12, checked by eye on December 31, 2026. The one miss left a stud out of the height.
+
 ## Sample drawings
 
 `fixtures/make_sample_drawings.py` draws three fake drawings with reportlab, each with a title block, dimensions, tolerances and a material callout. Each has a matching `sample_spec_<name>.json` with the expected extraction.
@@ -86,7 +88,7 @@ With an Anthropic key, `quoteshop/extract.py` sends the drawing to `claude-sonne
 | `sample_spacer.pdf` | Round spacer | SS 304 | mm |
 | `sample_plate.pdf` | Plate with an 8× tapped-hole pattern and dowel holes | CRS 1018 | in |
 
-To regenerate them, run `python fixtures/make_sample_drawings.py`. The output is reproducible, and a test checks it matches the committed files.
+To regenerate them, run `python fixtures/make_sample_drawings.py`. A test checks that the output still matches the committed files.
 
 ## Deploy to Streamlit Community Cloud
 
