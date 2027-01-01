@@ -4,7 +4,9 @@
 
 ![Example quote PDF](docs/quote_example.png)
 
-> _Add a screenshot or GIF of the app here: run it, go through upload → review → quote, and save it as `docs/app.png` or `docs/app.gif`._
+![Checking the specs and price in the app](docs/app.png)
+
+**Live site:** https://quote-shop.vercel.app
 
 ## Run it
 
@@ -176,9 +178,9 @@ fixtures/                   sample drawings, expected specs, generator, accuracy
 tests/                      pytest suite
 ```
 
-## New web app (in progress)
+## Web app
 
-`web/` is a Next.js version of the screens. It calls `quoteshop/api.py`, a small FastAPI
+`web/` is the Next.js site at https://quote-shop.vercel.app. It calls `quoteshop/api.py`, a small FastAPI
 layer over the same extraction, pricing and PDF code as the Streamlit app, and it has the same
 shop settings.
 
