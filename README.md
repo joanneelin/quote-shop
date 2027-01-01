@@ -139,6 +139,9 @@ shop settings.
 ./dev.sh                                    # then open http://localhost:3001
 ```
 
+Each new quote also lists past quotes for the same part number, or for the same material and about the
+same size, with what was charged then (`web/lib/similar.ts`).
+
 There are no accounts. Shop settings and past quotes are saved in each visitor's own browser
 (`web/lib/storage.ts`), and the API stores only today's upload counts. `dev.sh` starts new browsers with this computer's
 `settings.json` and `quotes/`. A version with logins, shared shops and invites (Supabase) is on the

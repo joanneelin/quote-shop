@@ -193,7 +193,7 @@ export default function QuoteApp() {
             {spec && mock && <p className="notice">Sample mode is on, so every upload shows the sample bracket&rsquo;s specs.</p>}
             {spec && settings && <SpecForm key={version} spec={spec} onChange={setSpec} materials={settings.material_options} />}
           </section>
-          {spec && settings && <PricePanel key={version} spec={spec} settings={settings} />}
+          {spec && settings && <PricePanel key={version} spec={spec} settings={settings} sample={sample} />}
         </main>
       )}
 

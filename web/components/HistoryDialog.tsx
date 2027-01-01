@@ -2,11 +2,9 @@
 
 import { useState } from "react";
 import { downloadPdf, money } from "@/lib/api";
+import { day } from "@/lib/day";
 import { pastQuotes } from "@/lib/storage";
 import Dialog from "./Dialog";
-
-const day = (iso: string) =>
-  new Date(`${iso}T00:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
 export default function HistoryDialog({ onClose }: { onClose: () => void }) {
   const [quotes] = useState(pastQuotes);

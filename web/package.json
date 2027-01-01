@@ -5,7 +5,8 @@
     "dev": "next dev -H localhost -p 3001",
     "build": "next build",
     "start": "next start -H localhost -p 3001",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test lib/*.test.ts"
   },
   "dependencies": {
     "next": "^16.5.3",

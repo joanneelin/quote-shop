@@ -75,7 +75,7 @@ export type Settings = {
 export type Entered = SettingValues & { materials: MaterialRow[]; advanced?: Advanced | null };
 export const entered = (s: Settings): Entered => ({ ...s.values, materials: s.materials, advanced: s.advanced });
 
-/** `quote` is the full record the PDF is made from. The browser stores it without looking inside. */
+/** `quote` is the full record the PDF is made from. The browser stores it as is; only similar.ts looks inside. */
 export type PastQuote = {
   number: string; date: string; customer: string; part: string; quantity: number; total: number; quote: unknown;
 };

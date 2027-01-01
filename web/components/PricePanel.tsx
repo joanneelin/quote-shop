@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { downloadPdf, entered, money, send, type PastQuote, type Price, type Settings, type Spec } from "@/lib/api";
-import { addQuote, nextQuote } from "@/lib/storage";
+import { addQuote, nextQuote, pastQuotes } from "@/lib/storage";
 import { Field } from "./fields";
+import SimilarQuotes from "./SimilarQuotes";
 
 type Priced = { missing: string[]; price: Price | null };
 
-export default function PricePanel({ spec, settings }: { spec: Spec; settings: Settings }) {
+export default function PricePanel({ spec, settings, sample }: { spec: Spec; settings: Settings; sample: boolean }) {
   const [result, setResult] = useState<Priced | null>(null);
   const [stale, setStale] = useState(true);
   const [error, setError] = useState("");
@@ -15,6 +16,7 @@ export default function PricePanel({ spec, settings }: { spec: Spec; settings: S
   const [quote, setQuote] = useState<{ saved: PastQuote; email: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [earlier] = useState(pastQuotes); // read once, so a quote made here isn't listed as similar to itself
   const inputs = useRef(0);
 
   // Reprice shortly after the last edit. A quote made from older inputs is cleared.
@@ -85,6 +87,7 @@ export default function PricePanel({ spec, settings }: { spec: Spec; settings: S
             </tbody>
           </table>
           {price.rows.some((r) => r.minimum) && <p className="hint">* Your minimum order applies.</p>}
+          <SimilarQuotes spec={spec} settings={settings} quotes={earlier} sample={sample} unit={main.unit} quantity={main.quantity} onError={(e) => setError(e.message)} />
           <div>
             <h3>Cost per part, before markup</h3>
             <dl className="costs">
