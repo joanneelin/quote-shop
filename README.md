@@ -107,14 +107,6 @@ makes the web app too big for Vercel.
 - **Saved files don't last.** Community Cloud storage is wiped on restarts and redeploys, so `settings.json` and `quotes/` reset there. Download the PDFs you send, and put your real rates in `quoteshop/settings_store.py` (`DEFAULT_SETTINGS`) so they survive. Lasting storage would need a database, which is out of scope for the MVP.
 - **Spend limit (optional):** set a monthly limit in the Anthropic Console under **Settings → Limits**.
 
-## Roadmap (after the MVP)
-
-1. Accept STEP files and compute the stock envelope from the geometry.
-2. "Similar past quotes": find saved quotes with a similar material and size.
-3. Let the shop correct the AI's feature counts and use those corrections to tune `feature_minutes`.
-4. Batch upload: quote a whole RFQ package of drawings at once.
-5. Evaluation script: run extraction over all fixtures and report per-field accuracy (`fixtures/check_real_extraction.py` is a start).
-
 ## Project layout
 
 ```
